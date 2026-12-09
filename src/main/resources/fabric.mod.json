@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "filon",
+	"version": "${version}",
+	"name": "Filon",
+	"description": "Client-side vein miner: hold the key and break a block, the rest of the vein is mined block by block at normal speed. Works on vanilla servers, nothing to install server-side.",
+	"authors": ["PIWI"],
+	"contact": {
+		"homepage": "https://github.com/PIWI10/filon",
+		"sources": "https://github.com/PIWI10/filon",
+		"issues": "https://github.com/PIWI10/filon/issues"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/filon/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["fr.piwi.filon.FilonClient"]
+	},
+	"mixins": ["filon.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~${minecraft_version}",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

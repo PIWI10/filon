@@ -1,0 +1,120 @@
+package fr.piwi.filon;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.annotations.SerializedName;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Réglages de config/filon.json. Ce sont de simples données, sans classe de Minecraft, pour pouvoir
+ * les tester sans lancer le jeu. Un objet n'est jamais modifié une fois en service : chaque
+ * changement passe par une copie (voir {@link ConfigStore}), donc un filon en cours garde ses réglages.
+ */
+public final class FilonConfig {
+	public static final int MAX_BLOCKS_LIMIT = 1024;
+
+	/** Comment la touche Filon arme le minage. */
+	public enum Mode {
+		/** Il faut tenir la touche au moment où le bloc casse. */
+		@SerializedName("hold") HOLD,
+		/** Un appui active, un appui désactive. */
+		@SerializedName("toggle") TOGGLE
+	}
+
+	/** Rôle de la liste {@link #blocks}. */
+	public enum ListMode {
+		/** Liste ignorée : tous les blocs peuvent former un filon. */
+		@SerializedName("off") OFF,
+		/** Seuls les blocs de la liste. */
+		@SerializedName("allow") ALLOW,
+		/** Tous les blocs sauf ceux de la liste. */
+		@SerializedName("deny") DENY
+	}
+
+	/** Nombre maximum de blocs d'un filon, bloc de départ compris. */
+	@SerializedName(value = "maxBlocks", alternate = {"maxBlocs"})
+	public int maxBlocks = 64;
+	public Mode mode = Mode.HOLD;
+	/** On s'arrête quand l'outil n'a plus que cette durabilité (0 = jusqu'à la casse). */
+	@SerializedName(value = "durabilityMargin", alternate = {"margeDurabilite"})
+	public int durabilityMargin = 2;
+	/** Ne jamais casser un bloc sur lequel on se tient. */
+	@SerializedName(value = "protectFloor", alternate = {"protegerSol"})
+	public boolean protectFloor = true;
+	/** Pas de filon si l'outil en main ne fait pas tomber le bloc (minerai à la main, par exemple). */
+	public boolean requireCorrectTool = true;
+	/** Les blocs qui se touchent par une arête ou un coin font partie du filon (sinon : faces seulement). */
+	public boolean diagonals = true;
+	/** Un minerai et sa version deepslate comptent comme le même filon. */
+	public boolean oreVariants = true;
+	/** On s'arrête quand la barre de faim descend à cette valeur (0 = jamais, 20 = barre pleine). */
+	public int minFood = 0;
+	/** Affiche la taille du filon visé pendant que la touche est armée. */
+	public boolean preview = true;
+	public ListMode listMode = ListMode.OFF;
+	/** Identifiants (« minecraft:stone ») ou tags (« #minecraft:logs »). */
+	public List<String> blocks = new ArrayList<>();
+
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+
+	/** Remet chaque valeur dans ses bornes ; une valeur absente ou inconnue reprend sa valeur par défaut. */
+	public FilonConfig normalize() {
+		maxBlocks = Math.clamp(maxBlocks, 1, MAX_BLOCKS_LIMIT);
+		durabilityMargin = Math.max(0, durabilityMargin);
+		minFood = Math.clamp(minFood, 0, 20);
+		if (mode == null) {
+			mode = Mode.HOLD;
+		}
+		if (listMode == null) {
+			listMode = ListMode.OFF;
+		}
+		List<String> clean = new ArrayList<>();
+		if (blocks != null) {
+			for (String raw : blocks) {
+				BlockEntry entry = BlockEntry.parse(raw);
+				if (entry != null && !clean.contains(entry.toString())) {
+					clean.add(entry.toString());
+				}
+			}
+		}
+		blocks = clean;
+		return this;
+	}
+
+	/** @throws com.google.gson.JsonParseException si le texte n'est pas un objet JSON lisible */
+	public static FilonConfig fromJson(String json) {
+		FilonConfig config = GSON.fromJson(json, FilonConfig.class);
+		return (config == null ? new FilonConfig() : config).normalize();
+	}
+
+	public String toJson() {
+		return GSON.toJson(this) + "\n";
+	}
+
+	public FilonConfig copy() {
+		return fromJson(toJson());
+	}
+
+	public static FilonConfig read(Path file) throws IOException {
+		return fromJson(Files.readString(file));
+	}
+
+	/** Écrit à côté puis remplace : le fichier n'est jamais à moitié écrit. */
+	public void write(Path file) throws IOException {
+		Path dir = file.toAbsolutePath().getParent();
+		Files.createDirectories(dir);
+		Path tmp = Files.createTempFile(dir, "filon", ".json.tmp");
+		try {
+			Files.writeString(tmp, toJson());
+			Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+		} finally {
+			Files.deleteIfExists(tmp);
+		}
+	}
+}

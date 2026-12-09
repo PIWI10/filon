@@ -1,0 +1,88 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+// Version de Minecraft visée : ./gradlew build -Pmc=26.3 (défaut : minecraft_version de gradle.properties).
+// versions/<mc>.properties donne la Fabric API à utiliser et le dossier src/compat/ qui va avec.
+def mcVersion = (findProperty('mc') ?: project.minecraft_version).toString()
+def versionFile = file("versions/${mcVersion}.properties")
+if (!versionFile.exists()) {
+	def known = file('versions').list().findAll { it.endsWith('.properties') }.collect { it - '.properties' }.sort()
+	throw new GradleException("Minecraft ${mcVersion} is not supported: no versions/${mcVersion}.properties (available: ${known.join(', ')})")
+}
+def target = new Properties()
+versionFile.withInputStream { target.load(it) }
+def fabricApiVersion = (findProperty('fabric_api_version') ?: target.getProperty('fabric_api_version')).toString()
+def compatDir = "src/compat/mc${target.getProperty('compat', mcVersion)}"
+// L'API de test en jeu de Fabric ne change pas aux mêmes versions que Minecraft : dossier à part si besoin.
+def gametestCompatDir = "src/compat/mc${target.getProperty('compat_gametest', target.getProperty('compat', mcVersion))}"
+
+// Un jar par version de Minecraft : build/libs/filon-<version>+mc<minecraft>.jar
+version = "${project.version}+mc${mcVersion}"
+
+// Les quelques appels qui changent d'une version de Minecraft à l'autre.
+sourceSets.main.java.srcDir "${compatDir}/java"
+
+dependencies {
+	minecraft "com.mojang:minecraft:${mcVersion}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+
+	// Tests unitaires (logique pure + registres du jeu, sans ouvrir de client).
+	testImplementation "net.fabricmc:fabric-loader-junit:${project.loader_version}"
+}
+
+processResources {
+	def version = project.version
+	def mc = mcVersion
+	inputs.property "version", version
+	inputs.property "minecraft_version", mc
+	filesMatching("fabric.mod.json") {
+		expand "version": version, "minecraft_version": mc
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	it.options.encoding = 'UTF-8'
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+	from('LICENSE') {
+		rename { "LICENSE_filon" }
+	}
+}
+
+test {
+	useJUnitPlatform()
+	// Le chargement des registres du jeu écrit un dossier logs/ : on le garde dans build/.
+	workingDir = layout.buildDirectory.dir('test-run').get().asFile
+	doFirst {
+		workingDir.mkdirs()
+	}
+	testLogging {
+		events 'passed', 'skipped', 'failed'
+		exceptionFormat = 'full'
+	}
+}
+
+// Test en jeu : un vrai client se connecte à un serveur dédié et mine des filons.
+// Lancer avec : ./gradlew runClientGameTest [-Pmc=26.3]
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "filon-test"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+sourceSets.named("gametest") {
+	java.srcDir "${gametestCompatDir}/gametest"
+}

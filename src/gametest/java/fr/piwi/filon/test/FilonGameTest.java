@@ -1,0 +1,388 @@
+package fr.piwi.filon.test;
+
+import fr.piwi.filon.FilonClient;
+import fr.piwi.filon.FilonConfig;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+
+/**
+ * Un vrai client avec Filon se connecte à un serveur dédié qui n'a aucun mod, mine des filons comme
+ * le ferait un joueur (touches et clic gauche simulés), et on vérifie côté SERVEUR ce qui a été cassé.
+ * Chaque scène couvre un réglage : mode maintenu, aperçu, commandes, mode bascule, liste de blocs,
+ * outil adapté, rechargement à chaud du fichier.
+ */
+public class FilonGameTest implements FabricClientGameTest {
+	/** Colonne de trois blocs devant le joueur ; on casse celui du milieu, à hauteur des yeux. */
+	private static final BlockPos LOW = new BlockPos(3, 100, 5);
+	private static final BlockPos MIDDLE = new BlockPos(3, 101, 5);
+	private static final BlockPos HIGH = new BlockPos(3, 102, 5);
+
+	private ClientGameTestContext ctx;
+	private TestDedicatedServerContext server;
+
+	@Override
+	public void runTest(ClientGameTestContext ctx) {
+		Properties props = new Properties();
+		props.setProperty("spawn-protection", "0");
+		try (TestDedicatedServerContext server = ctx.worldBuilder().setUseConsistentSettings(true).createServer(props);
+			 Connection connection = TestCompat.connect(server)) {
+			this.ctx = ctx;
+			this.server = server;
+			server.runCommand("gamemode survival @a");
+			// Les réglages du test précédent ne doivent pas déteindre sur celui-ci.
+			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
+			ctx.getInput().resizeWindow(1280, 720);
+			ctx.waitTicks(5);
+
+			holdModeRespectsReachAndSpeed();
+			commandsToggleAndBlockList();
+			correctToolRequired();
+			hotReloadOfTheConfigFile();
+			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
+			wallOfDiamonds();
+
+			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
+			FilonClient.LOGGER.info("[test] OK : les cinq scènes sont passées");
+		} catch (IOException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	// ------------------------------------------------------------------ scène 5 : un filon dans un mur
+
+	/**
+	 * Un filon en diagonale dans un mur de pierre, avec un minerai deepslate au milieu. C'est aussi la scène
+	 * des captures d'écran du README : elle passe en dernier, quand les notifications du début ont disparu.
+	 */
+	private void wallOfDiamonds() {
+		List<BlockPos> vein = List.of(
+				new BlockPos(3, 101, 6), new BlockPos(2, 100, 6), new BlockPos(3, 100, 6), new BlockPos(4, 101, 6),
+				new BlockPos(4, 102, 6), new BlockPos(5, 102, 6), new BlockPos(5, 103, 6));
+		BlockPos deepslate = new BlockPos(4, 102, 6);
+		arena();
+		server.runCommand("fill -3 100 6 9 104 7 stone");
+		for (BlockPos pos : vein) {
+			server.runCommand(setblock(pos, pos.equals(deepslate) ? "deepslate_diamond_ore" : "diamond_ore"));
+		}
+		equip("iron_pickaxe");
+		// Le temps que les messages des scènes précédentes s'effacent du tchat.
+		ctx.waitTicks(220);
+
+		aim(vein.getFirst());
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		ctx.waitFor(mc -> FilonClient.previewCount() == vein.size(), 40);
+		ctx.waitTicks(2);
+		screenshot("filon-apercu");
+
+		ctx.getInput().holdKey(options -> options.keyAttack);
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 200);
+		ctx.waitTicks(25);
+		screenshot("filon-en-cours");
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2000);
+		ctx.getInput().releaseKey(options -> options.keyAttack);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(10);
+		screenshot("filon-fini");
+
+		Map<BlockPos, Block> blocks = onServer(concat(vein, List.of(new BlockPos(3, 102, 6), new BlockPos(3, 101, 7))));
+		List<String> errors = new ArrayList<>();
+		for (BlockPos pos : vein) {
+			if (blocks.get(pos) != Blocks.AIR) errors.add(pos + " devrait être cassé (serveur : " + blocks.get(pos) + ")");
+		}
+		if (blocks.get(new BlockPos(3, 102, 6)) != Blocks.STONE) errors.add("la pierre du mur a été cassée");
+		if (blocks.get(new BlockPos(3, 101, 7)) != Blocks.STONE) errors.add("la pierre derrière le filon a été cassée");
+		check(errors.isEmpty(), "mur de diamants : " + String.join(" ; ", errors));
+		FilonClient.LOGGER.info("[test] OK scène 5 : {} minerais (dont 1 deepslate) cassés dans le mur, la pierre est intacte", vein.size());
+	}
+
+	// ------------------------------------------------------------------ scène 1 : portée et vitesse
+
+	private void holdModeRespectsReachAndSpeed() {
+		BlockPos first = new BlockPos(3, 100, 5);
+		// À portée (4,5 blocs) depuis (3.5, 100, 3.5) : doivent être cassés.
+		List<BlockPos> reachable = List.of(
+				first, new BlockPos(3, 101, 5), new BlockPos(3, 102, 5), new BlockPos(4, 101, 6),
+				new BlockPos(4, 102, 6), new BlockPos(2, 100, 6), new BlockPos(3, 100, 7));
+		// Reliés au filon mais hors de portée : doivent rester.
+		List<BlockPos> outOfReach = List.of(new BlockPos(3, 100, 8), new BlockPos(3, 100, 9), new BlockPos(3, 100, 10));
+		// Minerai de fer isolé : pas dans le filon. Charbon collé au filon : autre type, doit rester.
+		BlockPos loneOre = new BlockPos(7, 100, 3);
+		BlockPos coal = new BlockPos(2, 101, 5);
+
+		arena();
+		for (BlockPos pos : reachable) {
+			server.runCommand(setblock(pos, pos.equals(new BlockPos(4, 101, 6)) ? "deepslate_iron_ore" : "iron_ore"));
+		}
+		for (BlockPos pos : outOfReach) {
+			server.runCommand(setblock(pos, "iron_ore"));
+		}
+		server.runCommand(setblock(loneOre, "iron_ore"));
+		server.runCommand(setblock(coal, "coal_ore"));
+		equip("iron_pickaxe");
+
+		aim(first);
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		int expected = reachable.size() + outOfReach.size();
+		ctx.waitFor(mc -> FilonClient.previewCount() == expected, 40);
+
+		long start = ctx.computeOnClient(mc -> mc.level.getGameTime());
+		ctx.getInput().holdKey(options -> options.keyAttack);
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 200);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2000);
+		long ticks = ctx.computeOnClient(mc -> mc.level.getGameTime()) - start;
+		ctx.getInput().releaseKey(options -> options.keyAttack);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(20);
+
+		Map<BlockPos, Block> blocks = onServer(concat(reachable, outOfReach, List.of(loneOre, coal)));
+		List<String> errors = new ArrayList<>();
+		for (BlockPos pos : reachable) {
+			if (blocks.get(pos) != Blocks.AIR) errors.add(pos + " devrait être cassé (serveur : " + blocks.get(pos) + ")");
+		}
+		for (BlockPos pos : outOfReach) {
+			if (blocks.get(pos) != Blocks.IRON_ORE) errors.add(pos + " (hors de portée) ne devrait pas être cassé");
+		}
+		if (blocks.get(loneOre) != Blocks.IRON_ORE) errors.add("le minerai isolé a été cassé");
+		if (blocks.get(coal) != Blocks.COAL_ORE) errors.add("le charbon voisin a été cassé");
+		check(errors.isEmpty(), "portée : " + String.join(" ; ", errors));
+		// Pioche en fer : ~15 ticks par minerai + 5 de pause entre deux blocs, donc pas de minage instantané.
+		check(ticks >= reachable.size() * 15L, "filon trop rapide (" + ticks + " ticks) : le temps de cassage n'est pas respecté");
+		FilonClient.LOGGER.info("[test] OK scène 1 : {} blocs cassés côté serveur en {} ticks, 3 hors de portée laissés, charbon et minerai isolé intacts",
+				reachable.size(), ticks);
+	}
+
+	// ------------------------------------------------------------------ scène 2 : commandes, bascule, liste
+
+	private void commandsToggleAndBlockList() throws IOException {
+		command("filon mode toggle");
+		command("filon list deny");
+		arena();
+		column("coal_ore");
+		equip("iron_pickaxe");
+		aim(MIDDLE);
+		command("filon add");
+		command("filon add #minecraft:dirt");
+		FilonConfig config = ctx.computeOnClient(mc -> FilonClient.config());
+		check(config.mode == FilonConfig.Mode.TOGGLE, "/filon mode toggle n'a pas changé le mode");
+		check(config.listMode == FilonConfig.ListMode.DENY, "/filon list deny n'a pas changé la liste");
+		check(config.blocks.equals(List.of("minecraft:coal_ore", "#minecraft:dirt")),
+				"/filon add devait ajouter le bloc visé puis le tag, liste : " + config.blocks);
+		String json = Files.readString(FilonClient.store().file());
+		check(json.contains("\"mode\": \"toggle\"") && json.contains("minecraft:coal_ore"), "les commandes n'ont pas écrit config/filon.json : " + json);
+
+		// Un appui bref active la bascule : plus besoin de tenir la touche.
+		ctx.getInput().pressKey(FilonClient.veinKey());
+		ctx.waitTicks(2);
+		check(ctx.computeOnClient(mc -> FilonClient.armed()), "un appui devait activer le mode bascule");
+
+		// Charbon : exclu par son identifiant.
+		breakBlock(MIDDLE);
+		ctx.waitTicks(40);
+		check(!ctx.computeOnClient(mc -> FilonClient.session().isActive()), "un filon a démarré sur un bloc exclu");
+		Map<BlockPos, Block> coal = onServer(List.of(LOW, MIDDLE, HIGH));
+		check(coal.get(MIDDLE) == Blocks.AIR && coal.get(LOW) == Blocks.COAL_ORE && coal.get(HIGH) == Blocks.COAL_ORE,
+				"charbon exclu : seul le bloc cassé à la main devait partir, serveur : " + coal);
+
+		// Terre : exclue par le tag #minecraft:dirt (les tags viennent du serveur).
+		arena();
+		column("dirt");
+		breakBlock(MIDDLE);
+		ctx.waitTicks(40);
+		Map<BlockPos, Block> dirt = onServer(List.of(LOW, MIDDLE, HIGH));
+		check(dirt.get(MIDDLE) == Blocks.AIR && dirt.get(LOW) == Blocks.DIRT && dirt.get(HIGH) == Blocks.DIRT,
+				"terre exclue par tag : seul le bloc cassé à la main devait partir, serveur : " + dirt);
+
+		// Cuivre : pas dans la liste, et la bascule suffit (aucune touche tenue pendant le filon).
+		arena();
+		column("copper_ore");
+		breakBlock(MIDDLE);
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 20);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2000);
+		ctx.waitTicks(20);
+		Map<BlockPos, Block> copper = onServer(List.of(LOW, MIDDLE, HIGH));
+		check(copper.values().stream().allMatch(block -> block == Blocks.AIR), "mode bascule : le cuivre devait être miné, serveur : " + copper);
+
+		// Un second appui coupe la bascule.
+		ctx.getInput().pressKey(FilonClient.veinKey());
+		ctx.waitTicks(2);
+		check(!ctx.computeOnClient(mc -> FilonClient.armed()), "un second appui devait couper le mode bascule");
+		arena();
+		column("copper_ore");
+		breakBlock(MIDDLE);
+		ctx.waitTicks(40);
+		Map<BlockPos, Block> off = onServer(List.of(LOW, HIGH));
+		check(off.values().stream().allMatch(block -> block == Blocks.COPPER_ORE), "bascule coupée : rien d'autre ne devait être miné, serveur : " + off);
+
+		command("filon list off");
+		command("filon clear");
+		command("filon mode hold");
+		FilonClient.LOGGER.info("[test] OK scène 2 : commandes écrites dans le fichier, charbon (identifiant) et terre (tag) exclus, cuivre miné en mode bascule");
+	}
+
+	// ------------------------------------------------------------------ scène 3 : outil adapté
+
+	private void correctToolRequired() {
+		// Après le bloc du milieu, il reste en haut deux blocs qui se touchent et en bas un bloc seul.
+		BlockPos beside = HIGH.east();
+		arena();
+		column("sandstone");
+		server.runCommand(setblock(beside, "sandstone"));
+		server.runCommand("clear @a");
+		ctx.waitTicks(10);
+		ctx.getInput().holdKey(FilonClient.veinKey());
+
+		// À la main, le grès ne donne rien : pas de filon.
+		breakBlock(MIDDLE);
+		ctx.waitTicks(30);
+		check(!ctx.computeOnClient(mc -> FilonClient.session().isActive()), "un filon a démarré sans l'outil adapté");
+		Map<BlockPos, Block> kept = onServer(List.of(LOW, HIGH, beside));
+		check(kept.values().stream().allMatch(block -> block == Blocks.SANDSTONE), "outil adapté requis : le reste du grès devait rester, serveur : " + kept);
+
+		// Réglage coupé : le filon part, toujours à la vitesse de la main.
+		command("filon tool off");
+		long start = ctx.computeOnClient(mc -> mc.level.getGameTime());
+		breakBlock(HIGH);
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 20);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2000);
+		long ticks = ctx.computeOnClient(mc -> mc.level.getGameTime()) - start;
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(20);
+		Map<BlockPos, Block> after = onServer(List.of(LOW, HIGH, beside));
+		check(after.get(HIGH) == Blocks.AIR && after.get(beside) == Blocks.AIR, "/filon tool off : le bloc voisin devait être miné, serveur : " + after);
+		check(after.get(LOW) == Blocks.SANDSTONE, "le bloc du bas ne touche pas le filon : il devait rester, serveur : " + after);
+		// Grès à la main : 80 ticks par bloc.
+		check(ticks >= 150, "grès miné trop vite à la main (" + ticks + " ticks pour 2 blocs)");
+		command("filon tool on");
+		FilonClient.LOGGER.info("[test] OK scène 3 : pas de filon sans l'outil adapté, filon à la main en {} ticks une fois le réglage coupé", ticks);
+	}
+
+	// ------------------------------------------------------------------ scène 4 : fichier modifié à la main
+
+	private void hotReloadOfTheConfigFile() throws IOException {
+		List<BlockPos> ores = List.of(LOW, MIDDLE, HIGH, HIGH.above());
+		arena();
+		for (BlockPos pos : ores) {
+			server.runCommand(setblock(pos, "iron_ore"));
+		}
+		equip("iron_pickaxe");
+
+		// Comme un joueur qui édite le fichier pendant la partie, avec l'ancien nom français du réglage.
+		Path file = FilonClient.store().file();
+		Files.writeString(file, "{\n  \"maxBlocs\": 2\n}\n");
+		Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() + 5000));
+		ctx.waitFor(mc -> FilonClient.config().maxBlocks == 2, 100);
+
+		aim(MIDDLE);
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		ctx.waitFor(mc -> FilonClient.previewCount() == 2, 40);
+		breakBlock(MIDDLE);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2000);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(20);
+		long broken = onServer(ores).values().stream().filter(block -> block == Blocks.AIR).count();
+		check(broken == 2, "maxBlocks = 2 rechargé à chaud : 2 blocs devaient être cassés, pas " + broken);
+		FilonClient.LOGGER.info("[test] OK scène 4 : fichier modifié à la main rechargé en jeu, filon limité à 2 blocs");
+	}
+
+	// ------------------------------------------------------------------ outils
+
+	/** Connexion au serveur de test (l'API change d'une version de Fabric à l'autre, voir TestCompat). */
+	interface Connection extends AutoCloseable {
+		@Override
+		void close();
+	}
+
+	/** Sol de pierre, rien au-dessus ni par terre, joueur au centre qui regarde vers le sud. */
+	private void arena() {
+		server.runCommand("fill -3 99 -3 9 99 12 stone");
+		server.runCommand("fill -3 100 -3 9 106 12 air");
+		server.runCommand("kill @e[type=item]");
+		server.runCommand("tp @a 3.5 100 3.5 0 0");
+		ctx.waitTicks(10);
+	}
+
+	private void column(String block) {
+		for (BlockPos pos : List.of(LOW, MIDDLE, HIGH)) {
+			server.runCommand(setblock(pos, block));
+		}
+		ctx.waitTicks(10);
+	}
+
+	private void equip(String item) {
+		server.runCommand("clear @a");
+		server.runCommand("give @a " + item);
+		ctx.waitTicks(30);
+	}
+
+	private void aim(BlockPos pos) {
+		ctx.getInput().lookAt(pos);
+		ctx.waitTicks(2);
+		BlockPos aimed = ctx.computeOnClient(mc -> mc.hitResult instanceof BlockHitResult hit ? hit.getBlockPos() : null);
+		check(pos.equals(aimed), "le joueur devrait viser " + pos + " mais vise " + aimed);
+	}
+
+	/** Casse un bloc comme un joueur : on le vise et on tient le clic gauche jusqu'à ce qu'il cède. */
+	private void breakBlock(BlockPos pos) {
+		aim(pos);
+		ctx.getInput().holdKey(options -> options.keyAttack);
+		ctx.waitFor(mc -> mc.level.getBlockState(pos).isAir(), 600);
+		ctx.getInput().releaseKey(options -> options.keyAttack);
+	}
+
+	/** Commande tapée par le joueur. « /filon » est une commande client : elle ne part pas au serveur. */
+	private void command(String text) {
+		ctx.runOnClient(mc -> mc.player.connection.sendCommand(text));
+		ctx.waitTicks(2);
+	}
+
+	private void screenshot(String name) {
+		ctx.takeScreenshot(TestScreenshotOptions.of(name).disableCounterPrefix());
+	}
+
+	private Map<BlockPos, Block> onServer(List<BlockPos> positions) {
+		return server.computeOnServer(s -> {
+			ServerLevel level = s.overworld();
+			Map<BlockPos, Block> result = new LinkedHashMap<>();
+			for (BlockPos pos : positions) {
+				result.put(pos, level.getBlockState(pos).getBlock());
+			}
+			return result;
+		});
+	}
+
+	@SafeVarargs
+	private static List<BlockPos> concat(List<BlockPos>... lists) {
+		List<BlockPos> all = new ArrayList<>();
+		for (List<BlockPos> list : lists) {
+			all.addAll(list);
+		}
+		return all;
+	}
+
+	private static String setblock(BlockPos pos, String block) {
+		return "setblock " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " " + block;
+	}
+
+	private static void check(boolean condition, String message) {
+		if (!condition) {
+			throw new AssertionError(message);
+		}
+	}
+}
