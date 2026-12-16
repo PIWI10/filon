@@ -110,7 +110,8 @@ Tiens la touche Filon et fais un **clic droit sur une plante mûre** (blé, caro
 betteraves, verrues du Nether…). Les plantes mûres de la même espèce autour sont cueillies une à une
 (environ cinq par seconde, cueillette et semis alternent), et chacune est replantée avec une graine de
 ta main secondaire, de ta main principale ou de ta barre d'outils (la case revient ensuite). Les
-jeunes pousses restent. `/filon replant off` cueille sans replanter.
+jeunes pousses restent. Une plante n'est cueillie que si la terre dessous est aussi à portée : chaque
+plante cueillie est donc replantée. `/filon replant off` cueille sans replanter.
 
 ## Commandes
 
@@ -308,10 +309,12 @@ scènes avec touches, souris et molette simulées. Chaque vérification est fait
 5. un filon en diagonale avec un minerai deepslate dans un mur de pierre (il enregistre aussi
    l'animation ci-dessus) ;
 6. le contour est vérifié **sur les pixels d'une capture**, allumé puis éteint ;
-7. la molette passe au tunnel sans changer de case ; le tunnel 3 × 3 est creusé, un coffre sur son
+7. la molette (même par quarts de cran, comme un pavé tactile) passe au tunnel sans changer de case ;
+   le tunnel 3 × 3 est creusé, un coffre sur son
    chemin et les parois restent ;
 8. mode arbre : les bûches au-dessus de la coupe tombent, la souche et les feuilles restent ;
-9. récolte : 14 plantes mûres cueillies et replantées, la jeune pousse reste, la houe revient en main.
+9. récolte sur un champ de 9 × 9, plus grand que la portée du bras : chaque plante dont la terre est à
+   portée est cueillie et replantée, les autres restent mûres, la jeune pousse aussi, la houe revient en main.
 
 Avec `-PwithScreens` (Mod Menu et YetAnotherConfigLib chargés), une dixième scène ouvre l'écran de
 réglages par `/filon config` et depuis Mod Menu.
@@ -321,7 +324,7 @@ un filon, un tunnel et une récolte contre lui. Le test pilote Paper par RCON et
 bloc, ce que contient chaque position (`execute if block …`). Paper vérifie de son côté la distance et
 le temps de cassage de chaque bloc ; il n'en a refusé aucun.
 
-**Couverture** : 87,6 % des lignes, 77,8 % des branches (tests unitaires et test en jeu fusionnés : JaCoCo tourne aussi dans le jeu).
+**Couverture** : 87,4 % des lignes, 78,2 % des branches (tests unitaires et test en jeu avec l'écran de réglages, fusionnés : JaCoCo tourne aussi dans le jeu ; le job de CI sans l'écran affiche environ 79 % des lignes, puisque l'écran n'y est pas chargé).
 
 **Vitesse** (JMH, un seul fil, Intel Core Ultra 9 290HX) :
 

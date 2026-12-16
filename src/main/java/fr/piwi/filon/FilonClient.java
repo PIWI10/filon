@@ -196,14 +196,28 @@ public final class FilonClient implements ClientModInitializer {
 	 */
 	public static boolean scrolled(double amount) {
 		Minecraft mc = Minecraft.getInstance();
-		if (amount == 0 || mc.player == null || veinKey == null || !veinKey.isDown() || Compat.screenOpen(mc)) {
+		if (mc.player == null || veinKey == null || !veinKey.isDown() || Compat.screenOpen(mc)) {
+			wheel = 0;
 			return false;
 		}
-		MiningShape next = config().shape.cycle(amount > 0 ? -1 : 1);
-		store.update(config -> config.shape = next);
-		say(mc.player, Component.translatable("filon.shape.selected", Component.translatable(next.translationKey())));
+		// Un pavé tactile (ou SDL3) découpe un cran en plusieurs petits défilements : on les cumule et on
+		// ne change de forme qu'à chaque cran entier, comme le fait le jeu pour la barre d'outils.
+		if (Math.signum(amount) != Math.signum(wheel)) {
+			wheel = 0;
+		}
+		wheel += amount;
+		int steps = (int) wheel;
+		wheel -= steps;
+		if (steps != 0) {
+			MiningShape next = config().shape.cycle(-steps);
+			store.update(config -> config.shape = next);
+			say(mc.player, Component.translatable("filon.shape.selected", Component.translatable(next.translationKey())));
+		}
 		return true;
 	}
+
+	/** Défilement cumulé pas encore arrivé à un cran entier. */
+	private static double wheel;
 
 	/** Contour du filon visé, ou des blocs qui restent pendant le minage. */
 	private static void highlight(FilonConfig config) {

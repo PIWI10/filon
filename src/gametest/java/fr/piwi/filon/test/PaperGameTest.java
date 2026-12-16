@@ -138,45 +138,61 @@ public class PaperGameTest implements FabricClientGameTest {
 		command("filon max 64");
 	}
 
-	/** Clic droit sur le blé mûr, touche tenue : cueilli et replanté, la jeune pousse reste. */
+	/** Clic droit sur le blé mûr, touche tenue : ce qui est à portée est cueilli et replanté, le reste reste mûr. */
 	private void harvestAndReplant() {
 		arena();
 		// Les plantes ne poussent pas pendant la scène : l'âge vérifié à la fin est celui qu'on a mis.
 		rcon.command("gamerule random_tick_speed 0");
-		rcon.command("fill 1 99 5 5 99 7 farmland");
-		rcon.command("fill 1 100 5 5 100 7 wheat[age=7]");
+		rcon.command("fill -1 99 4 7 99 12 farmland");
+		rcon.command("fill -1 100 4 7 100 12 wheat[age=7]");
 		BlockPos young = new BlockPos(3, 100, 6);
 		rcon.command(setblock(young, "wheat[age=3]"));
 		rcon.command("clear @a");
 		rcon.command("give @a iron_hoe");
 		rcon.command("item replace entity @a hotbar.3 with wheat_seeds 64");
+		command("filon max 100");
 		ctx.waitTicks(30);
-		aim(new BlockPos(3, 100, 5));
+		aim(new BlockPos(3, 100, 4));
 		ctx.getInput().holdKey(FilonClient.veinKey());
-		ctx.waitFor(mc -> FilonClient.previewCount() == 14, 100);
+		ctx.waitFor(mc -> FilonClient.previewCount() == 80, 100);
 		ctx.getInput().pressKey(options -> options.keyUse);
 		ctx.waitFor(mc -> FilonClient.session().isActive(), 40);
-		ctx.waitFor(mc -> !FilonClient.session().isActive(), 1200);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2400);
 		ctx.getInput().releaseKey(FilonClient.veinKey());
 		ctx.waitTicks(20);
 		int before = errors.size();
-		for (int x = 1; x <= 5; x++) {
-			for (int z = 5; z <= 7; z++) {
+		int picked = 0;
+		for (int x = -1; x <= 7; x++) {
+			for (int z = 4; z <= 12; z++) {
 				BlockPos pos = new BlockPos(x, 100, z);
-				expect(pos, pos.equals(young) ? "minecraft:wheat[age=3]" : "minecraft:wheat[age=0]", "récolte");
+				if (pos.equals(young)) {
+					expect(pos, "minecraft:wheat[age=3]", "jeune pousse");
+				} else if (is(pos, "minecraft:wheat[age=0]")) {
+					picked++;
+				} else {
+					expect(pos, "minecraft:wheat[age=7]", "récolte (cueillie sans être replantée ?)");
+				}
 			}
 		}
-		FilonClient.LOGGER.info("[paper] scène récolte : {} erreur(s)", errors.size() - before);
+		int replanted = ctx.computeOnClient(mc -> FilonClient.session().replanted());
+		if (picked < 14 || replanted != picked) {
+			errors.add("récolte : " + picked + " replantées côté serveur, " + replanted + " semis côté client");
+		}
+		command("filon max 64");
+		FilonClient.LOGGER.info("[paper] scène récolte : {} plantes cueillies et replantées, {} erreur(s)", picked, errors.size() - before);
 	}
 
 	// ------------------------------------------------------------------ outils
 
 	/** Demande au serveur si le bloc en {@code pos} est bien {@code block} (état compris). */
 	private void expect(BlockPos pos, String block, String what) {
-		String reply = rcon.command("execute if block " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " " + block);
-		if (!reply.contains("passed")) {
-			errors.add(what + " : " + pos + " n'est pas " + block + " côté serveur (" + reply.strip() + ")");
+		if (!is(pos, block)) {
+			errors.add(what + " : " + pos + " n'est pas " + block + " côté serveur");
 		}
+	}
+
+	private boolean is(BlockPos pos, String block) {
+		return rcon.command("execute if block " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " " + block).contains("passed");
 	}
 
 	private void arena() {

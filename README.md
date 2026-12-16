@@ -135,7 +135,8 @@ Hold the Filon key and **right-click a ripe crop** (wheat, carrots, potatoes, be
 The ripe crops of the same kind around it are picked one by one (about five a second, picking and
 replanting take turns), and each one is replanted with
 a seed from your off hand, your main hand or your hotbar (the slot comes back afterwards). Young
-crops are left to grow. `/filon replant off` picks without replanting.
+crops are left to grow. A crop is only picked when the soil under it is in reach too, so every picked
+crop gets replanted. `/filon replant off` picks without replanting.
 
 ## Commands
 
@@ -332,10 +333,12 @@ plays these scenes with simulated keys, mouse and wheel. Every check is made **o
 4. `config/filon.json` edited while playing is reloaded and limits the vein;
 5. a diagonal vein with a deepslate ore inside a stone wall (it also records the animation above);
 6. the outline is checked **on the pixels of a screenshot**, on then off;
-7. the wheel switches to the tunnel without changing the hotbar slot; the 3 × 3 tunnel is dug, a
+7. the wheel (also in quarter notches, as a touchpad sends them) switches to the tunnel without
+   changing the hotbar slot; the 3 × 3 tunnel is dug, a
    chest in its way and the walls around are left;
 8. tree mode: the logs above the cut fall, the stump and the leaves stay;
-9. harvest: 14 ripe crops are picked and replanted, the young one is left, the hoe comes back.
+9. harvest on a 9 × 9 field, larger than your reach: every crop whose soil is in reach is picked and
+   replanted, the others stay ripe, the young one is left, the hoe comes back.
 
 With `-PwithScreens` (Mod Menu and YetAnotherConfigLib loaded), a tenth scene opens the settings
 screen with `/filon config` and from Mod Menu.
@@ -345,7 +348,7 @@ vein, a tunnel and a harvest against it. The test drives Paper over RCON and ask
 block, what each position holds (`execute if block …`). Paper checks the distance and the break
 time of every block on its side; it refused none.
 
-**Coverage**: 87.6 % of lines, 77.8 % of branches (unit tests and in-game test merged: JaCoCo also runs inside the game).
+**Coverage**: 87.4 % of lines, 78.2 % of branches (unit tests and in-game test with the settings screen, merged: JaCoCo also runs inside the game; the CI job without the screen reports about 79 % of lines, since the screen classes are not loaded there).
 
 **Speed** (JMH, one thread, Intel Core Ultra 9 290HX):
 

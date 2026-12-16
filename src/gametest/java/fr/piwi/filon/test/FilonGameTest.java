@@ -171,10 +171,21 @@ public class FilonGameTest implements FabricClientGameTest {
 		int slot = ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
 		ctx.getInput().holdKey(FilonClient.veinKey());
 		ctx.waitTicks(2);
-		ctx.getInput().scroll(-1);
+		// Un cran découpé en quatre (pavé tactile) : une seule forme plus loin, pas quatre.
+		for (int i = 0; i < 4; i++) {
+			ctx.getInput().scroll(-0.25);
+			ctx.waitTicks(1);
+		}
 		ctx.waitTicks(2);
 		check(ctx.computeOnClient(mc -> FilonClient.config().shape) == MiningShape.TUNNEL,
-				"la molette devait passer au tunnel, forme : " + ctx.computeOnClient(mc -> FilonClient.config().shape));
+				"quatre quarts de cran devaient passer au tunnel, forme : " + ctx.computeOnClient(mc -> FilonClient.config().shape));
+		// Un cran de plus, puis un cran en arrière.
+		ctx.getInput().scroll(-1);
+		ctx.waitTicks(2);
+		check(ctx.computeOnClient(mc -> FilonClient.config().shape) == MiningShape.CORRIDOR, "un cran de plus devait donner le couloir");
+		ctx.getInput().scroll(1);
+		ctx.waitTicks(2);
+		check(ctx.computeOnClient(mc -> FilonClient.config().shape) == MiningShape.TUNNEL, "un cran en arrière devait revenir au tunnel");
 		check(ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot()) == slot, "la molette a changé de case alors que la touche Filon était tenue");
 		// 8 blocs autour du bloc visé + 8 dans la couche suivante (le coffre reste) + le bloc visé.
 		ctx.waitFor(mc -> FilonClient.previewCount() == 17, 40);
@@ -261,55 +272,67 @@ public class FilonGameTest implements FabricClientGameTest {
 		arena();
 		// Les plantes ne poussent pas pendant la scène : l'âge vérifié à la fin est celui qu'on a mis.
 		server.runCommand("gamerule random_tick_speed 0");
-		server.runCommand("fill 1 99 5 5 99 7 farmland");
-		server.runCommand("fill 1 100 5 5 100 7 wheat[age=7]");
+		// Un champ de 9 × 9 plus grand que la portée du bras : seules les plantes dont la terre est à
+		// portée sont cueillies, et chacune d'elles est replantée.
+		server.runCommand("fill -1 99 4 7 99 12 farmland");
+		server.runCommand("fill -1 100 4 7 100 12 wheat[age=7]");
 		BlockPos young = new BlockPos(3, 100, 6);
 		server.runCommand(setblock(young, "wheat[age=3]"));
 		server.runCommand("clear @a");
 		server.runCommand("give @a iron_hoe");
 		server.runCommand("item replace entity @a hotbar.3 with wheat_seeds 64");
+		command("filon max 100");
 		ctx.waitTicks(30);
-		List<BlockPos> ripe = new ArrayList<>();
-		for (int x = 1; x <= 5; x++) {
-			for (int z = 5; z <= 7; z++) {
+		List<BlockPos> field = new ArrayList<>();
+		for (int x = -1; x <= 7; x++) {
+			for (int z = 4; z <= 12; z++) {
 				BlockPos pos = new BlockPos(x, 100, z);
 				if (!pos.equals(young)) {
-					ripe.add(pos);
+					field.add(pos);
 				}
 			}
 		}
 
-		BlockPos clicked = new BlockPos(3, 100, 5);
+		BlockPos clicked = new BlockPos(3, 100, 4);
 		aim(clicked);
 		ctx.getInput().holdKey(FilonClient.veinKey());
-		ctx.waitFor(mc -> FilonClient.previewCount() == ripe.size(), 40);
+		ctx.waitFor(mc -> FilonClient.previewCount() == field.size(), 40);
 		galleryShot("recolte");
 		ctx.getInput().pressKey(options -> options.keyUse);
 		ctx.waitFor(mc -> FilonClient.session().isActive(), 40);
-		ctx.waitFor(mc -> !FilonClient.session().isActive(), 1200);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2400);
 		ctx.getInput().releaseKey(FilonClient.veinKey());
 		ctx.waitTicks(20);
 
 		Map<BlockPos, BlockState> states = server.computeOnServer(s -> {
 			Map<BlockPos, BlockState> result = new LinkedHashMap<>();
-			for (BlockPos pos : concat(ripe, List.of(young))) {
+			for (BlockPos pos : concat(field, List.of(young))) {
 				result.put(pos, s.overworld().getBlockState(pos));
 			}
 			return result;
 		});
 		List<String> errors = new ArrayList<>();
-		for (BlockPos pos : ripe) {
+		int picked = 0;
+		for (BlockPos pos : field) {
 			BlockState state = states.get(pos);
-			if (!state.is(Blocks.WHEAT) || state.getValue(CropBlock.AGE) != 0) errors.add(pos + " devrait être replanté (serveur : " + state + ")");
+			if (!state.is(Blocks.WHEAT)) {
+				errors.add(pos + " cueillie sans être replantée (serveur : " + state + ")");
+			} else if (state.getValue(CropBlock.AGE) == 0) {
+				picked++;
+			} else if (state.getValue(CropBlock.AGE) != 7) {
+				errors.add(pos + " : âge inattendu (serveur : " + state + ")");
+			}
 		}
+		if (picked < 14) errors.add("seulement " + picked + " plantes cueillies et replantées");
 		if (!states.get(young).is(Blocks.WHEAT) || states.get(young).getValue(CropBlock.AGE) != 3) errors.add("la jeune pousse a été touchée");
 		int slot = ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
 		if (slot != 0) errors.add("la case de la houe n'est pas revenue (case " + slot + ")");
-		// Le nombre de graines ne dit rien : le joueur ramasse aussi celles que lâchent les plantes cueillies.
 		int replanted = ctx.computeOnClient(mc -> FilonClient.session().replanted());
-		if (replanted != ripe.size()) errors.add(replanted + " clics de semis réussis au lieu de " + ripe.size());
+		if (replanted != picked) errors.add(replanted + " clics de semis réussis pour " + picked + " plantes replantées");
 		check(errors.isEmpty(), "récolte : " + String.join(" ; ", errors));
-		FilonClient.LOGGER.info("[test] OK scène 9 : {} plantes mûres cueillies et replantées, la jeune pousse intacte, la houe revenue en main", ripe.size());
+		command("filon max 64");
+		FilonClient.LOGGER.info("[test] OK scène 9 : {} plantes à portée cueillies et toutes replantées, {} hors de portée laissées mûres, la jeune pousse intacte, la houe revenue en main",
+				picked, field.size() - picked);
 	}
 
 	// ------------------------------------------------------------------ scène 10 : écran de réglages

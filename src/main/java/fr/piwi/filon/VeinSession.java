@@ -269,13 +269,21 @@ public final class VeinSession {
 			cooldown--;
 			return;
 		}
-		Replant pending = replants.poll();
-		if (pending != null && replant(player, gameMode, pending)) {
-			cooldown = HARVEST_PERIOD - 1;
-			return;
+		// D'abord une plante cueillie qu'on peut replanter maintenant ; les autres attendent leur tour
+		// (terre pas encore à portée, graines pas encore ramassées).
+		for (int i = replants.size(); i > 0; i--) {
+			Replant pending = replants.poll();
+			Sowing sowing = replant(player, gameMode, pending);
+			if (sowing == Sowing.DONE) {
+				cooldown = HARVEST_PERIOD - 1;
+				return;
+			}
+			if (sowing == Sowing.LATER) {
+				replants.add(pending);
+			}
 		}
 		remaining.entrySet().removeIf(entry -> !stillThere(entry.getKey(), entry.getValue()) || !VeinFinder.matureCrop(level.getBlockState(entry.getKey())));
-		BlockPos next = nearestReachable(player);
+		BlockPos next = nearestReachable(player, config.replant);
 		if (next == null) {
 			if ((remaining.isEmpty() && replants.isEmpty()) || ++idleTicks > IDLE_LIMIT) {
 				finish(player, gameMode);
@@ -296,16 +304,28 @@ public final class VeinSession {
 		cooldown = HARVEST_PERIOD - 1;
 	}
 
-	/** Replante une graine sur la terre sous {@code replant.pos}. Renvoie true si un clic a été fait. */
-	private boolean replant(LocalPlayer player, MultiPlayerGameMode gameMode, Replant replant) {
+	/** Ce qu'a donné une tentative de semis. */
+	private enum Sowing {
+		/** Le clic a été fait. */
+		DONE,
+		/** Pas maintenant : terre hors de portée, ou pas encore de graine dans les mains ni la barre. */
+		LATER,
+		/** Plus rien à faire : la place est déjà prise (replantée par quelqu'un d'autre…). */
+		GONE
+	}
+
+	/** Replante une graine sur la terre sous {@code replant.pos}. */
+	private Sowing replant(LocalPlayer player, MultiPlayerGameMode gameMode, Replant replant) {
 		BlockPos soil = replant.pos().below();
-		// Déjà replantée (par un autre joueur) ou plus à portée : on passe.
-		if (!level.getBlockState(replant.pos()).isAir() || !player.isWithinBlockInteractionRange(soil, 0.0)) {
-			return false;
+		if (!level.getBlockState(replant.pos()).isAir()) {
+			return Sowing.GONE;
+		}
+		if (!player.isWithinBlockInteractionRange(soil, 0.0)) {
+			return Sowing.LATER;
 		}
 		InteractionHand hand = handWith(player, replant.seed());
 		if (hand == null) {
-			return false;
+			return Sowing.LATER;
 		}
 		BlockHitResult target = new BlockHitResult(Vec3.atCenterOf(soil).add(0, 0.5, 0), Direction.UP, soil, false);
 		ItemStack used = player.getItemInHand(hand).copy();
@@ -314,7 +334,7 @@ public final class VeinSession {
 		if (result.consumesAction()) {
 			replanted++;
 		}
-		return true;
+		return Sowing.DONE;
 	}
 
 	/**
@@ -348,11 +368,19 @@ public final class VeinSession {
 	}
 
 	private BlockPos nearestReachable(LocalPlayer player) {
+		return nearestReachable(player, false);
+	}
+
+	/**
+	 * Le bloc prévu le plus proche à portée. Pour une récolte qui replante, la terre dessous doit l'être
+	 * aussi : on ne cueille pas une plante qu'on ne pourrait pas resemer d'ici.
+	 */
+	private BlockPos nearestReachable(LocalPlayer player, boolean soilInReach) {
 		Vec3 eye = player.getEyePosition();
 		BlockPos best = null;
 		double bestDistance = Double.MAX_VALUE;
 		for (BlockPos pos : remaining.keySet()) {
-			if (!player.isWithinBlockInteractionRange(pos, 0.0)) {
+			if (!player.isWithinBlockInteractionRange(pos, 0.0) || (soilInReach && !player.isWithinBlockInteractionRange(pos.below(), 0.0))) {
 				continue;
 			}
 			if (config.protectFloor && supportsPlayer(player, pos)) {

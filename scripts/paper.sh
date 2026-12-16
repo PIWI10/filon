@@ -10,7 +10,7 @@
 # broken (execute if block …).
 set -uo pipefail
 cd "$(dirname "$0")/.."
-agent="filon-test (github.com/PIWI10/filon)"
+agent="filon-ci-test"
 
 start() {
 	local mc=$1 dir="build/paper/$1"

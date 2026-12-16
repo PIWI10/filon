@@ -84,12 +84,14 @@ the click (and lets vanilla continue: right-clicking a ripe crop does nothing in
 is the ripe crops of the same species connected to the clicked one, walking through unripe ones
 without touching them, within 8 blocks.
 
-The session then alternates two actions, one every 2 ticks:
+The session then does one action every 2 ticks:
 
-1. **Pick** the nearest ripe crop with `startDestroyBlock` (crops break at once, as on a click).
-2. **Replant** it with `useItemOn` on the farmland, the same right-click a player does. The seed is
-   `crop.asItem()` (wheat → wheat seeds, carrots → carrot…). It is taken from the off hand, the main
-   hand, or a hotbar slot that Filon selects; the original slot is restored when the harvest ends.
+1. **Replant** a picked crop with `useItemOn` on the farmland, the same right-click a player does.
+   The seed is `crop.asItem()` (wheat → wheat seeds, carrots → carrot…), taken from the off hand, the
+   main hand, or a hotbar slot that Filon selects; the original slot is restored when the harvest ends.
+   A replant that cannot happen yet (no seed picked up yet, soil out of reach) waits its turn.
+2. Otherwise **pick** the nearest ripe crop with `startDestroyBlock` (crops break at once, as on a
+   click). Only crops whose soil is in reach too are picked, so every picked crop can be replanted.
 
 ## The outline
 
@@ -181,9 +183,10 @@ server**: what was really broken, what was replanted.
 4. config file edited during play;
 5. a diagonal vein in a wall (also the README screenshots and animation);
 6. the outline, checked **on the screenshot pixels** (in magenta, on, then off);
-7. the wheel switches to the tunnel without changing the hotbar slot; the tunnel goes around a chest;
+7. the wheel (also in quarter notches, as a touchpad sends them) switches to the tunnel without
+   changing the hotbar slot; the tunnel goes around a chest;
 8. tree mode keeps the stump and the leaves;
-9. harvest: the ripe field is picked and replanted, the young crop stays, the hoe comes back.
+9. harvest on a field larger than the reach: picked == replanted, the young crop stays, the hoe comes back.
 
 With `-PwithScreens`, YACL and Mod Menu are loaded and a tenth scene opens the settings screen both
 ways. Without it, the same scene checks that `/filon config` says what is missing instead of failing.
