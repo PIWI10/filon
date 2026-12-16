@@ -26,9 +26,20 @@ sourceSets.main.java.srcDir "${compatDir}/java"
 
 repositories {
 	// Écran de réglages : YACL et Mod Menu, facultatifs pour le joueur, seulement à la compilation.
-	maven { url = 'https://maven.isxander.dev/releases'; content { includeGroup 'dev.isxander' } }
-	maven { url = 'https://maven.terraformersmc.com/releases'; content { includeGroup 'com.terraformersmc' } }
-	maven { url = 'https://maven.quiltmc.org/repository/release'; content { includeGroup 'org.quiltmc.parsers' } }
+	// « exclusiveContent » : ces groupes ne sont demandés qu'à leur dépôt, jamais à Maven Central
+	// (qui répond parfois 429 aux machines de GitHub Actions, ce qui fait échouer la résolution).
+	exclusiveContent {
+		forRepository { maven { url = 'https://maven.isxander.dev/releases' } }
+		filter { includeGroup 'dev.isxander' }
+	}
+	exclusiveContent {
+		forRepository { maven { url = 'https://maven.terraformersmc.com/releases' } }
+		filter { includeGroup 'com.terraformersmc' }
+	}
+	exclusiveContent {
+		forRepository { maven { url = 'https://maven.quiltmc.org/repository/release' } }
+		filter { includeGroup 'org.quiltmc.parsers' }
+	}
 }
 
 dependencies {
