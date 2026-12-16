@@ -12,4 +12,9 @@ final class TestCompat {
 		connection.waitForChunksDownload();
 		return connection::close;
 	}
+
+	/** Retire les notifications (recette débloquée…) des images de la démo. */
+	static void clearToasts(net.minecraft.client.Minecraft mc) {
+		mc.gui.toastManager().clear();
+	}
 }

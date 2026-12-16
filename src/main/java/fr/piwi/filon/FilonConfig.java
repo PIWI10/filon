@@ -18,6 +18,7 @@ import java.util.List;
  */
 public final class FilonConfig {
 	public static final int MAX_BLOCKS_LIMIT = 1024;
+	public static final String DEFAULT_COLOR = "#4FD8FF";
 
 	/** Comment la touche Filon arme le minage. */
 	public enum Mode {
@@ -57,6 +58,10 @@ public final class FilonConfig {
 	public int minFood = 0;
 	/** Affiche la taille du filon visé pendant que la touche est armée. */
 	public boolean preview = true;
+	/** Trace le contour du filon visé, puis des blocs qui restent pendant le minage. */
+	public boolean highlight = true;
+	/** Couleur du contour, « #RRGGBB ». */
+	public String color = DEFAULT_COLOR;
 	public ListMode listMode = ListMode.OFF;
 	/** Identifiants (« minecraft:stone ») ou tags (« #minecraft:logs »). */
 	public List<String> blocks = new ArrayList<>();
@@ -74,6 +79,8 @@ public final class FilonConfig {
 		if (listMode == null) {
 			listMode = ListMode.OFF;
 		}
+		Integer rgb = parseColor(color);
+		color = rgb == null ? DEFAULT_COLOR : formatColor(rgb);
 		List<String> clean = new ArrayList<>();
 		if (blocks != null) {
 			for (String raw : blocks) {
@@ -85,6 +92,35 @@ public final class FilonConfig {
 		}
 		blocks = clean;
 		return this;
+	}
+
+	/** La couleur du contour en entier 0xRRGGBB. */
+	public int rgb() {
+		Integer rgb = parseColor(color);
+		return rgb == null ? parseColor(DEFAULT_COLOR) : rgb;
+	}
+
+	/** « #RRGGBB » ou « RRGGBB » → 0xRRGGBB, null si ce n'est pas une couleur. */
+	public static Integer parseColor(String text) {
+		if (text == null) {
+			return null;
+		}
+		String hex = text.trim();
+		if (hex.startsWith("#")) {
+			hex = hex.substring(1);
+		}
+		if (hex.length() != 6) {
+			return null;
+		}
+		try {
+			return Integer.parseInt(hex, 16);
+		} catch (NumberFormatException e) {
+			return null;
+		}
+	}
+
+	public static String formatColor(int rgb) {
+		return String.format(java.util.Locale.ROOT, "#%06X", rgb & 0xFFFFFF);
 	}
 
 	/** @throws com.google.gson.JsonParseException si le texte n'est pas un objet JSON lisible */

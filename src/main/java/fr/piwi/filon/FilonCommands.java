@@ -61,6 +61,11 @@ final class FilonCommands {
 		root.then(flag("floor", (config, value) -> config.protectFloor = value));
 		root.then(flag("variants", (config, value) -> config.oreVariants = value));
 		root.then(flag("preview", (config, value) -> config.preview = value));
+		root.then(flag("highlight", (config, value) -> config.highlight = value));
+		root.then(ClientCommands.literal("color")
+				.then(ClientCommands.argument("rgb", StringArgumentType.greedyString())
+						.suggests((context, builder) -> suggest(List.of(FilonConfig.DEFAULT_COLOR, "#FFB840", "#7CFF6B", "#FF5C8A", "#FFFFFF"), builder))
+						.executes(context -> color(context.getSource(), StringArgumentType.getString(context, "rgb")))));
 
 		root.then(ClientCommands.literal("list")
 				.then(choice("list", "off", config -> config.listMode = FilonConfig.ListMode.OFF))
@@ -141,6 +146,16 @@ final class FilonCommands {
 		return Command.SINGLE_SUCCESS;
 	}
 
+	private static int color(FabricClientCommandSource source, String raw) {
+		Integer rgb = FilonConfig.parseColor(raw);
+		if (rgb == null) {
+			source.sendError(Component.translatable("filon.cmd.badcolor", raw));
+			return 0;
+		}
+		String value = FilonConfig.formatColor(rgb);
+		return set(source, "color", value, config -> config.color = value);
+	}
+
 	// ------------------------------------------------------------------ état et aide
 
 	private static int status(FabricClientCommandSource source) {
@@ -152,6 +167,8 @@ final class FilonCommands {
 				+ " · tool " + onOff(config.requireCorrectTool) + " · diagonals " + onOff(config.diagonals)));
 		source.sendFeedback(Component.literal("  floor " + onOff(config.protectFloor) + " · variants " + onOff(config.oreVariants)
 				+ " · preview " + onOff(config.preview) + " · margin " + config.durabilityMargin + " · food " + config.minFood));
+		source.sendFeedback(Component.literal("  highlight " + onOff(config.highlight) + " · color ")
+				.append(Component.literal(config.color).withColor(config.rgb())));
 		source.sendFeedback(Component.literal("  list " + lower(config.listMode) + " (" + config.blocks.size() + ")"
 				+ (config.blocks.isEmpty() ? "" : " : " + String.join(", ", config.blocks))));
 		return Command.SINGLE_SUCCESS;

@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -44,6 +45,21 @@ public final class VeinSession {
 
 	public boolean isActive() {
 		return level != null;
+	}
+
+	/** Les réglages avec lesquels le filon en cours a démarré. */
+	FilonConfig config() {
+		return config;
+	}
+
+	/** Blocs qui restent à miner, bloc en cours exclu. */
+	Collection<BlockPos> plannedBlocks() {
+		return remaining;
+	}
+
+	/** Le bloc en train d'être cassé, null entre deux blocs. */
+	BlockPos currentBlock() {
+		return current;
 	}
 
 	/** Blocs restants à miner (pour les tests). */

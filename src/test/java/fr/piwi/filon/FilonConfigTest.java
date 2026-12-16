@@ -26,6 +26,19 @@ class FilonConfigTest {
 		assertTrue(config.preview);
 		assertEquals(FilonConfig.ListMode.OFF, config.listMode);
 		assertTrue(config.blocks.isEmpty());
+		assertTrue(config.highlight);
+		assertEquals(FilonConfig.DEFAULT_COLOR, config.color);
+	}
+
+	@Test
+	void laCouleurEstLueEtRemiseAuPropre() {
+		assertEquals("#FF8800", FilonConfig.fromJson("{\"color\": \"ff8800\"}").color);
+		assertEquals(0xFF8800, FilonConfig.fromJson("{\"color\": \"#ff8800\"}").rgb());
+		// Une couleur illisible reprend la couleur par défaut au lieu de faire échouer tout le fichier.
+		assertEquals(FilonConfig.DEFAULT_COLOR, FilonConfig.fromJson("{\"color\": \"orange\"}").color);
+		assertEquals(FilonConfig.DEFAULT_COLOR, FilonConfig.fromJson("{\"color\": \"#12345\"}").color);
+		assertNull(FilonConfig.parseColor("#GG0000"));
+		assertEquals("#00000A", FilonConfig.formatColor(10));
 	}
 
 	@Test

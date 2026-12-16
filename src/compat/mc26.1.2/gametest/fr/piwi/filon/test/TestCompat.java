@@ -13,4 +13,9 @@ final class TestCompat {
 		connection.getClientLevel().waitForChunksDownload(ClientGameTestContext.DEFAULT_TIMEOUT);
 		return connection::close;
 	}
+
+	/** Retire les notifications (recette débloquée…) des images de la démo. */
+	static void clearToasts(net.minecraft.client.Minecraft mc) {
+		mc.getToastManager().clear();
+	}
 }

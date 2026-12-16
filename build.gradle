@@ -1,5 +1,6 @@
 plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'jacoco'
 }
 
 // Version de Minecraft visée : ./gradlew build -Pmc=26.3 (défaut : minecraft_version de gradle.properties).
@@ -47,6 +48,7 @@ tasks.withType(JavaCompile).configureEach {
 	it.options.encoding = 'UTF-8'
 }
 
+
 java {
 	sourceCompatibility = JavaVersion.VERSION_25
 	targetCompatibility = JavaVersion.VERSION_25
@@ -69,6 +71,26 @@ test {
 		events 'passed', 'skipped', 'failed'
 		exceptionFormat = 'full'
 	}
+	finalizedBy 'jacocoTestReport'
+}
+
+jacoco {
+	toolVersion = project.jacoco_version
+}
+
+// Couverture des tests unitaires : build/reports/jacoco/test/html/index.html.
+// Seules les classes de Filon sont instrumentées (pas celles de Minecraft, chargées par les tests).
+test {
+	jacoco {
+		includes = ['fr.piwi.filon.*']
+	}
+}
+
+jacocoTestReport {
+	reports {
+		xml.required = true
+		html.required = true
+	}
 }
 
 // Test en jeu : un vrai client se connecte à un serveur dédié et mine des filons.
@@ -85,4 +107,42 @@ fabricApi {
 
 sourceSets.named("gametest") {
 	java.srcDir "${gametestCompatDir}/gametest"
+}
+
+// Le test en jeu relève aussi sa couverture (le code du minage, du contour, des commandes ne tourne
+// que dans un vrai client) : build/jacoco/runClientGameTest.exec.
+tasks.matching { it.name == 'runClientGameTest' }.configureEach { task ->
+	jacoco.applyTo(task)
+	task.jacoco.includes = ['fr.piwi.filon.*']
+	task.jacoco.excludes = ['fr.piwi.filon.test.*']
+}
+
+// Couverture totale, tests unitaires + test en jeu : ./gradlew test runClientGameTest jacocoAllReport
+// → build/reports/jacoco/all/ (et un résumé en une ligne dans build/reports/jacoco/all/summary.txt).
+tasks.register('jacocoAllReport', JacocoReport) {
+	description = 'Coverage of the unit tests and the in-game test together.'
+	mustRunAfter tasks.named('test')
+	mustRunAfter tasks.matching { it.name == 'runClientGameTest' }
+	executionData.from(fileTree(layout.buildDirectory.dir('jacoco')).matching { include '*.exec' })
+	sourceDirectories.from(sourceSets.main.allJava.srcDirs)
+	classDirectories.from(sourceSets.main.output.classesDirs)
+	reports {
+		xml.required = true
+		html.required = true
+		html.outputLocation = layout.buildDirectory.dir('reports/jacoco/all/html')
+		xml.outputLocation = layout.buildDirectory.file('reports/jacoco/all/jacoco.xml')
+	}
+	def xmlReport = layout.buildDirectory.file('reports/jacoco/all/jacoco.xml')
+	def summary = layout.buildDirectory.file('reports/jacoco/all/summary.txt')
+	doLast {
+		def parser = new groovy.xml.XmlSlurper(false, false, true)
+		parser.setFeature('http://apache.org/xml/features/nonvalidating/load-external-dtd', false)
+		def report = parser.parse(xmlReport.get().asFile)
+		def lines = report.counter.find { it.@type == 'LINE' }
+		def branches = report.counter.find { it.@type == 'BRANCH' }
+		def percent = { c -> c.@covered.toInteger() * 100.0 / (c.@covered.toInteger() + c.@missed.toInteger()) }
+		def text = String.format(Locale.ROOT, 'lines %.1f%% · branches %.1f%%', percent(lines), percent(branches))
+		summary.get().asFile.text = text + '\n'
+		logger.lifecycle("Coverage (unit + in-game): ${text}")
+	}
 }

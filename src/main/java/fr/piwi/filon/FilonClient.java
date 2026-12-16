@@ -19,6 +19,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class FilonClient implements ClientModInitializer {
 	public static final Logger LOGGER = LoggerFactory.getLogger("filon");
@@ -45,7 +47,9 @@ public final class FilonClient implements ClientModInitializer {
 	private static BlockState previewState;
 	private static FilonConfig previewConfig;
 	private static int previewCount;
+	private static List<BlockPos> previewBlocks = List.of();
 	private static boolean previewShown;
+	private static final VeinHighlight HIGHLIGHT = new VeinHighlight();
 
 	public static VeinSession session() {
 		return SESSION;
@@ -153,23 +157,46 @@ public final class FilonClient implements ClientModInitializer {
 		}
 
 		preview(mc, player, config);
+		highlight(config);
+	}
+
+	/** Contour du filon visé, ou des blocs qui restent pendant le minage. */
+	private static void highlight(FilonConfig config) {
+		if (SESSION.isActive()) {
+			FilonConfig used = SESSION.config();
+			if (used.highlight) {
+				HIGHLIGHT.draw(SESSION.plannedBlocks(), SESSION.currentBlock(), used.rgb());
+			}
+		} else if (config.highlight && previewCount > 1) {
+			HIGHLIGHT.draw(previewBlocks, null, config.rgb());
+		} else {
+			HIGHLIGHT.clear();
+		}
+	}
+
+	/** Positions du filon visé que le contour montre (pour les tests). */
+	public static List<BlockPos> previewBlocks() {
+		return previewBlocks;
 	}
 
 	/** Pendant que la touche est armée, affiche combien de blocs compte le filon visé. */
 	private static void preview(Minecraft mc, LocalPlayer player, FilonConfig config) {
-		if (previewQuiet > 0) {
+		boolean quiet = previewQuiet > 0;
+		if (quiet) {
 			previewQuiet--;
-			return;
 		}
 		BlockPos pos = null;
-		if (config.preview && player != null && mc.level != null && !SESSION.isActive() && armed() && !Compat.screenOpen(mc)) {
+		if ((config.preview || config.highlight) && player != null && mc.level != null && !SESSION.isActive() && armed() && !Compat.screenOpen(mc)) {
 			pos = Compat.targetedBlock(mc);
 		}
 		if (pos == null) {
 			previewPos = null;
 			previewState = null;
 			previewCount = 0;
-			hidePreview(player);
+			previewBlocks = List.of();
+			if (!quiet) {
+				hidePreview(player);
+			}
 			return;
 		}
 		BlockState state = mc.level.getBlockState(pos);
@@ -177,15 +204,22 @@ public final class FilonClient implements ClientModInitializer {
 		if (!moved && tick % 10 != 0) {
 			return;
 		}
-		int count = VeinFinder.canStart(player, state, config, filter())
-				? 1 + VeinFinder.find(mc.level, pos, state, config, filter()).size()
-				: 0;
+		List<BlockPos> blocks = new ArrayList<>();
+		if (VeinFinder.canStart(player, state, config, filter())) {
+			blocks.add(pos.immutable());
+			blocks.addAll(VeinFinder.find(mc.level, pos, state, config, filter()));
+		}
+		int count = blocks.size();
 		boolean changed = moved || count != previewCount;
 		previewPos = pos.immutable();
 		previewState = state;
 		previewConfig = config;
 		previewCount = count;
-		if (count <= 1) {
+		previewBlocks = List.copyOf(blocks);
+		if (quiet) {
+			return;
+		}
+		if (count <= 1 || !config.preview) {
 			hidePreview(player);
 		} else if (changed || tick % 20 == 0) {
 			// Le message s'efface tout seul au bout de 3 s : on le repose tant que le filon est visé.

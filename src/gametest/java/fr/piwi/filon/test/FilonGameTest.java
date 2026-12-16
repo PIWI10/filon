@@ -12,6 +12,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -56,10 +58,12 @@ public class FilonGameTest implements FabricClientGameTest {
 			correctToolRequired();
 			hotReloadOfTheConfigFile();
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
+			outlineIsDrawn();
+			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
 			wallOfDiamonds();
 
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
-			FilonClient.LOGGER.info("[test] OK : les cinq scènes sont passées");
+			FilonClient.LOGGER.info("[test] OK : les six scènes sont passées");
 		} catch (IOException e) {
 			throw new AssertionError(e);
 		}
@@ -82,6 +86,8 @@ public class FilonGameTest implements FabricClientGameTest {
 			server.runCommand(setblock(pos, pos.equals(deepslate) ? "deepslate_diamond_ore" : "diamond_ore"));
 		}
 		equip("iron_pickaxe");
+		// Pas d'annonce de progrès dans le tchat de l'animation du README.
+		server.runCommand("gamerule show_advancement_messages false");
 		// Le temps que les messages des scènes précédentes s'effacent du tchat.
 		ctx.waitTicks(220);
 
@@ -91,13 +97,27 @@ public class FilonGameTest implements FabricClientGameTest {
 		ctx.waitTicks(2);
 		screenshot("filon-apercu");
 
+		// Images de l'animation du README (FILON_DEMO_FRAMES=1, voir scripts/demo-gif.sh) : un tick sur deux.
+		boolean frames = System.getenv("FILON_DEMO_FRAMES") != null;
+		for (int i = 0; frames && i < 25; i++) {
+			frame();
+		}
 		ctx.getInput().holdKey(options -> options.keyAttack);
 		ctx.waitFor(mc -> FilonClient.session().isActive(), 200);
-		ctx.waitTicks(25);
-		screenshot("filon-en-cours");
-		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2000);
+		if (frames) {
+			while (ctx.computeOnClient(mc -> FilonClient.session().isActive())) {
+				frame();
+			}
+		} else {
+			ctx.waitTicks(25);
+			screenshot("filon-en-cours");
+			ctx.waitFor(mc -> !FilonClient.session().isActive(), 2000);
+		}
 		ctx.getInput().releaseKey(options -> options.keyAttack);
 		ctx.getInput().releaseKey(FilonClient.veinKey());
+		for (int i = 0; frames && i < 20; i++) {
+			frame();
+		}
 		ctx.waitTicks(10);
 		screenshot("filon-fini");
 
@@ -110,6 +130,66 @@ public class FilonGameTest implements FabricClientGameTest {
 		if (blocks.get(new BlockPos(3, 101, 7)) != Blocks.STONE) errors.add("la pierre derrière le filon a été cassée");
 		check(errors.isEmpty(), "mur de diamants : " + String.join(" ; ", errors));
 		FilonClient.LOGGER.info("[test] OK scène 5 : {} minerais (dont 1 deepslate) cassés dans le mur, la pierre est intacte", vein.size());
+	}
+
+	// ------------------------------------------------------------------ scène 6 : le contour se voit
+
+	/**
+	 * Le contour est vérifié sur l'image elle-même : en magenta (aucun bloc de la scène n'a cette couleur),
+	 * on compte les pixels magenta de la capture, contour allumé puis éteint.
+	 */
+	private void outlineIsDrawn() throws IOException {
+		List<BlockPos> vein = List.of(MIDDLE, HIGH, HIGH.east(), LOW.west());
+		arena();
+		server.runCommand("fill -3 100 6 9 104 7 stone");
+		for (BlockPos pos : vein) {
+			server.runCommand(setblock(pos, "gold_ore"));
+		}
+		equip("iron_pickaxe");
+		command("filon color #FF00FF");
+		aim(MIDDLE);
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		ctx.waitFor(mc -> FilonClient.previewCount() == vein.size(), 40);
+		ctx.waitTicks(3);
+		ctx.runOnClient(TestCompat::clearToasts);
+		ctx.waitTicks(1);
+		int lit = magentaPixels(ctx.takeScreenshot(TestScreenshotOptions.of("contour-magenta").disableCounterPrefix()));
+
+		command("filon highlight off");
+		ctx.waitTicks(3);
+		ctx.runOnClient(TestCompat::clearToasts);
+		ctx.waitTicks(1);
+		int off = magentaPixels(ctx.takeScreenshot(TestScreenshotOptions.of("contour-eteint").disableCounterPrefix()));
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+
+		// Le contour de quatre blocs à 2 m fait plusieurs milliers de pixels de trait et de voile.
+		check(lit > 2000, "contour allumé : seulement " + lit + " pixels magenta à l'écran");
+		check(off < 20, "contour éteint : encore " + off + " pixels magenta à l'écran");
+		FilonClient.LOGGER.info("[test] OK scène 6 : contour tracé ({} pixels magenta), rien une fois éteint ({})", lit, off);
+	}
+
+	/**
+	 * Pixels proches du magenta pur (le voile translucide sur le minerai d'or compte aussi), dans la zone
+	 * du monde : ni le tchat ni la barre d'outils du bas, ni les notifications en haut à droite.
+	 */
+	private static int magentaPixels(Path screenshot) throws IOException {
+		BufferedImage image = ImageIO.read(screenshot.toFile());
+		int count = 0;
+		int bottom = image.getHeight() * 2 / 3;
+		int right = image.getWidth() * 3 / 4;
+		for (int y = image.getHeight() / 6; y < bottom; y++) {
+			for (int x = 0; x < right; x++) {
+				int rgb = image.getRGB(x, y);
+				int r = (rgb >> 16) & 0xFF;
+				int g = (rgb >> 8) & 0xFF;
+				int b = rgb & 0xFF;
+				// Rouge et bleu nettement au-dessus du vert : c'est la teinte du contour, pas celle d'un bloc.
+				if (r - g > 60 && b - g > 60) {
+					count++;
+				}
+			}
+		}
+		return count;
 	}
 
 	// ------------------------------------------------------------------ scène 1 : portée et vitesse
@@ -350,6 +430,14 @@ public class FilonGameTest implements FabricClientGameTest {
 	private void command(String text) {
 		ctx.runOnClient(mc -> mc.player.connection.sendCommand(text));
 		ctx.waitTicks(2);
+	}
+
+	private int frameNumber;
+
+	private void frame() {
+		ctx.waitTicks(2);
+		ctx.runOnClient(TestCompat::clearToasts);
+		screenshot(String.format("demo-frame-%04d", frameNumber++));
 	}
 
 	private void screenshot(String name) {
