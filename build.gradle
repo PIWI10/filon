@@ -1,7 +1,6 @@
 plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 	id 'jacoco'
-	id 'me.champeau.jmh' version '0.7.4'
 }
 
 // Version de Minecraft visée : ./gradlew build -Pmc=26.3 (défaut : minecraft_version de gradle.properties).
@@ -167,16 +166,29 @@ tasks.register('jacocoAllReport', JacocoReport) {
 }
 
 // Mesures de vitesse (JMH) de la recherche, du contour et des formes : ./gradlew jmh
-// → build/results/jmh/results.txt. Hors du build normal.
-jmh {
-	warmupIterations = 3
-	warmup = '1s'
-	iterations = 5
-	timeOnIteration = '1s'
-	fork = 1
-	timeUnit = 'us'
-	benchmarkMode = ['avgt']
-	resultFormat = 'JSON'
-	jvmArgs = ['-Xmx1G']
-	zip64 = true
+// → build/results/jmh/results.json. Hors du build normal ; JMH vient de Maven Central, sans plugin.
+sourceSets {
+	jmh {
+		compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+		runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+	}
+}
+
+dependencies {
+	jmhImplementation "org.openjdk.jmh:jmh-core:${project.jmh_version}"
+	jmhAnnotationProcessor "org.openjdk.jmh:jmh-generator-annprocess:${project.jmh_version}"
+}
+
+tasks.register('jmh', JavaExec) {
+	description = 'Benchmarks of the vein search, the outline and the shapes (JMH).'
+	classpath = sourceSets.jmh.runtimeClasspath
+	mainClass = 'org.openjdk.jmh.Main'
+	def results = layout.buildDirectory.file('results/jmh/results.json')
+	outputs.file(results)
+	doFirst {
+		results.get().asFile.parentFile.mkdirs()
+	}
+	// 3 tours de chauffe et 5 mesures d'une seconde, temps moyen par appel, en microsecondes.
+	args '-wi', '3', '-w', '1s', '-i', '5', '-r', '1s', '-f', '1', '-bm', 'avgt', '-tu', 'us',
+			'-jvmArgs', '-Xmx1G', '-rf', 'json', '-rff', results.get().asFile.absolutePath
 }
