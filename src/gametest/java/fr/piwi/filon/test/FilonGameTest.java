@@ -3,6 +3,10 @@ package fr.piwi.filon.test;
 import fr.piwi.filon.FilonClient;
 import fr.piwi.filon.FilonConfig;
 import fr.piwi.filon.MiningShape;
+import fr.piwi.filon.compat.Compat;
+import fr.piwi.filon.screen.FilonConfigScreen;
+import fr.piwi.filon.screen.FilonModMenu;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
@@ -44,6 +48,10 @@ public class FilonGameTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext ctx) {
+		// Contre Paper (FILON_PAPER), seul PaperGameTest joue.
+		if (System.getenv("FILON_PAPER") != null) {
+			return;
+		}
 		Properties props = new Properties();
 		props.setProperty("spawn-protection", "0");
 		try (TestDedicatedServerContext server = ctx.worldBuilder().setUseConsistentSettings(true).createServer(props);
@@ -68,11 +76,12 @@ public class FilonGameTest implements FabricClientGameTest {
 			treeStaysAboveTheCut();
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
 			harvestAndReplant();
+			settingsScreen();
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
 			wallOfDiamonds();
 
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
-			FilonClient.LOGGER.info("[test] OK : les neuf scènes sont passées");
+			FilonClient.LOGGER.info("[test] OK : toutes les scènes sont passées");
 		} catch (IOException e) {
 			throw new AssertionError(e);
 		}
@@ -244,6 +253,8 @@ public class FilonGameTest implements FabricClientGameTest {
 	 */
 	private void harvestAndReplant() {
 		arena();
+		// Les plantes ne poussent pas pendant la scène : l'âge vérifié à la fin est celui qu'on a mis.
+		server.runCommand("gamerule random_tick_speed 0");
 		server.runCommand("fill 1 99 5 5 99 7 farmland");
 		server.runCommand("fill 1 100 5 5 100 7 wheat[age=7]");
 		BlockPos young = new BlockPos(3, 100, 6);
@@ -292,6 +303,38 @@ public class FilonGameTest implements FabricClientGameTest {
 		if (replanted != ripe.size()) errors.add(replanted + " clics de semis réussis au lieu de " + ripe.size());
 		check(errors.isEmpty(), "récolte : " + String.join(" ; ", errors));
 		FilonClient.LOGGER.info("[test] OK scène 9 : {} plantes mûres cueillies et replantées, la jeune pousse intacte, la houe revenue en main", ripe.size());
+	}
+
+	// ------------------------------------------------------------------ scène 10 : écran de réglages
+
+	/**
+	 * Seulement avec -PwithScreens (YACL et Mod Menu chargés) : /filon config et le bouton de Mod Menu
+	 * ouvrent l'écran, qui reflète les réglages en service. Sans eux, la commande le dit au lieu de planter.
+	 */
+	private void settingsScreen() {
+		if (!FabricLoader.getInstance().isModLoaded(FilonConfigScreen.YACL_ID)) {
+			command("filon config");
+			check(ctx.computeOnClient(mc -> Compat.screen(mc) == null), "/filon config sans YACL ne doit rien ouvrir");
+			FilonClient.LOGGER.info("[test] scène 10 sautée : YACL absent (lancer avec -PwithScreens), /filon config le signale sans planter");
+			return;
+		}
+		command("filon shape stairs_down");
+		command("filon config");
+		ctx.waitTicks(5);
+		String opened = ctx.computeOnClient(mc -> Compat.screen(mc) == null ? "rien" : Compat.screen(mc).getClass().getName());
+		check(opened.contains("YACLScreen"), "/filon config devait ouvrir l'écran YACL, ouvert : " + opened);
+		ctx.waitTicks(10);
+		ctx.takeScreenshot(TestScreenshotOptions.of("ecran-reglages").disableCounterPrefix());
+		ctx.runOnClient(mc -> Compat.openScreen(mc, null));
+		ctx.waitTicks(2);
+		if (FabricLoader.getInstance().isModLoaded("modmenu")) {
+			String fromModMenu = ctx.computeOnClient(mc -> {
+				var screen = new FilonModMenu().getModConfigScreenFactory().create(null);
+				return screen == null ? "rien" : screen.getClass().getName();
+			});
+			check(fromModMenu.contains("YACLScreen"), "le bouton de Mod Menu devait donner l'écran YACL : " + fromModMenu);
+		}
+		FilonClient.LOGGER.info("[test] OK scène 10 : écran de réglages ouvert par /filon config et par Mod Menu");
 	}
 
 	// ------------------------------------------------------------------ scène 6 : le contour se voit

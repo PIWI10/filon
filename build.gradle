@@ -24,10 +24,26 @@ version = "${project.version}+mc${mcVersion}"
 // Les quelques appels qui changent d'une version de Minecraft à l'autre.
 sourceSets.main.java.srcDir "${compatDir}/java"
 
+repositories {
+	// Écran de réglages : YACL et Mod Menu, facultatifs pour le joueur, seulement à la compilation.
+	maven { url = 'https://maven.isxander.dev/releases'; content { includeGroup 'dev.isxander' } }
+	maven { url = 'https://maven.terraformersmc.com/releases'; content { includeGroup 'com.terraformersmc' } }
+	maven { url = 'https://maven.quiltmc.org/repository/release'; content { includeGroup 'org.quiltmc.parsers' } }
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${mcVersion}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+
+	// Facultatifs : le jar de Filon ne les embarque pas et ne les exige pas (« suggests »).
+	compileOnly("dev.isxander:yet-another-config-lib:${target.getProperty('yacl_version')}") { transitive = false }
+	compileOnly("com.terraformersmc:modmenu:${target.getProperty('modmenu_version')}") { transitive = false }
+	// ./gradlew runClientGameTest -PwithScreens : le test en jeu les charge et ouvre l'écran de réglages.
+	if (project.hasProperty('withScreens')) {
+		runtimeOnly "dev.isxander:yet-another-config-lib:${target.getProperty('yacl_version')}"
+		runtimeOnly "com.terraformersmc:modmenu:${target.getProperty('modmenu_version')}"
+	}
 
 	// Tests unitaires (logique pure + registres du jeu, sans ouvrir de client).
 	testImplementation "net.fabricmc:fabric-loader-junit:${project.loader_version}"

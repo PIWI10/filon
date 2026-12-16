@@ -5,7 +5,10 @@
 	"name": "Filon (tests)",
 	"environment": "client",
 	"entrypoints": {
-		"fabric-client-gametest": ["fr.piwi.filon.test.FilonGameTest"]
+		"fabric-client-gametest": [
+			"fr.piwi.filon.test.FilonGameTest",
+			"fr.piwi.filon.test.PaperGameTest"
+		]
 	},
 	"depends": {
 		"filon": "*"

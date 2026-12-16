@@ -9,6 +9,7 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import fr.piwi.filon.compat.Compat;
+import fr.piwi.filon.screen.FilonConfigScreen;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.loader.api.FabricLoader;
@@ -48,6 +49,7 @@ final class FilonCommands {
 				.executes(context -> status(context.getSource()));
 		root.then(ClientCommands.literal("status").executes(context -> status(context.getSource())));
 		root.then(ClientCommands.literal("help").executes(context -> help(context.getSource())));
+		root.then(ClientCommands.literal("config").executes(context -> openScreen(context.getSource())));
 
 		root.then(number("max", 1, FilonConfig.MAX_BLOCKS_LIMIT, (config, value) -> config.maxBlocks = value));
 		root.then(number("margin", 0, 10_000, (config, value) -> config.durabilityMargin = value));
@@ -160,6 +162,17 @@ final class FilonCommands {
 		}
 		String value = FilonConfig.formatColor(rgb);
 		return set(source, "color", value, config -> config.color = value);
+	}
+
+	/** L'écran de réglages, si YetAnotherConfigLib est installé (ouvert après la fermeture du tchat). */
+	private static int openScreen(FabricClientCommandSource source) {
+		if (!FabricLoader.getInstance().isModLoaded(FilonConfigScreen.YACL_ID)) {
+			source.sendError(Component.translatable("filon.cmd.noscreen"));
+			return 0;
+		}
+		Minecraft mc = source.getClient();
+		mc.schedule(() -> Compat.openScreen(mc, FilonConfigScreen.create(null)));
+		return Command.SINGLE_SUCCESS;
 	}
 
 	// ------------------------------------------------------------------ état et aide

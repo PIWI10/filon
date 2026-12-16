@@ -37,4 +37,13 @@ public final class Compat {
 			player.swing(hand);
 		}
 	}
+
+	public static void openScreen(Minecraft mc, net.minecraft.client.gui.screens.Screen screen) {
+		mc.setScreen(screen);
+	}
+
+	/** L'écran ouvert, null en jeu. */
+	public static net.minecraft.client.gui.screens.Screen screen(Minecraft mc) {
+		return mc.screen;
+	}
 }
