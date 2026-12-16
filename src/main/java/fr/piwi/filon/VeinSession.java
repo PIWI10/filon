@@ -9,32 +9,47 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayDeque;
 import java.util.Collection;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 /**
- * Un filon en cours : les blocs sont cassés un par un avec les mêmes paquets et le même temps de
- * cassage que si le joueur les minait à la main. Le serveur n'a donc besoin d'aucun mod.
+ * Un filon en cours (ou un tunnel, un escalier, une récolte…) : les blocs sont cassés un par un avec les
+ * mêmes paquets et le même temps de cassage que si le joueur les minait à la main. Le serveur n'a donc
+ * besoin d'aucun mod.
+ *
+ * <p>Chaque position prévue garde le bloc qu'on s'attend à y trouver : un bloc a été cassé quand ce
+ * n'est plus lui. Un tunnel à travers des blocs différents se suit donc comme un filon d'un seul bloc.
  */
 public final class VeinSession {
 	/** Temps d'attente (en ticks) quand plus aucun bloc du filon n'est à portée. */
 	private static final int IDLE_LIMIT = 60;
+	/** Une plante récoltée tous les deux ticks : dix par seconde, le rythme d'un joueur qui balaie le champ. */
+	private static final int HARVEST_PERIOD = 2;
 
 	private ClientLevel level;
-	private BlockState originState;
 	/** Les réglages au départ du filon : un changement en cours de route ne touche que le filon suivant. */
 	private FilonConfig config;
+	private MiningShape shape;
+	private boolean harvest;
 	private Item tool;
-	private final Set<BlockPos> remaining = new LinkedHashSet<>();
+	/** Position → bloc attendu, dans l'ordre du plan. */
+	private final Map<BlockPos, Block> remaining = new LinkedHashMap<>();
 	private BlockPos current;
+	private Block currentBlock;
 	private int ticksOnCurrent;
 	private int maxTicksOnCurrent;
 	private int idleTicks;
@@ -42,6 +57,14 @@ public final class VeinSession {
 	private int left;
 	private boolean attackReleased;
 	private boolean veinKeyReleased;
+	// Récolte : plantes à replanter, et la case de la barre d'outils à remettre à la fin.
+	private final ArrayDeque<Replant> replants = new ArrayDeque<>();
+	private int restoreSlot = -1;
+	private int cooldown;
+	private int replanted;
+
+	private record Replant(BlockPos pos, Item seed) {
+	}
 
 	public boolean isActive() {
 		return level != null;
@@ -54,7 +77,7 @@ public final class VeinSession {
 
 	/** Blocs qui restent à miner, bloc en cours exclu. */
 	Collection<BlockPos> plannedBlocks() {
-		return remaining;
+		return remaining.keySet();
 	}
 
 	/** Le bloc en train d'être cassé, null entre deux blocs. */
@@ -67,29 +90,56 @@ public final class VeinSession {
 		return remaining.size() + (current == null ? 0 : 1);
 	}
 
-	void start(ClientLevel level, LocalPlayer player, BlockPos origin, BlockState state) {
+	/** Plantes replantées par la récolte en cours ou la dernière (pour les tests). */
+	public int replanted() {
+		return replanted;
+	}
+
+	/** Le joueur vient de casser {@code origin} par sa face {@code face} : on lance la forme des réglages. */
+	void start(ClientLevel level, LocalPlayer player, BlockPos origin, BlockState state, Direction face) {
 		FilonConfig config = FilonClient.config();
 		BlockFilter filter = FilonClient.filter();
 		if (!VeinFinder.canStart(player, state, config, filter)) {
 			return;
 		}
-		List<BlockPos> vein = VeinFinder.find(level, origin, state, config, filter);
-		if (vein.isEmpty()) {
+		List<BlockPos> plan = VeinFinder.plan(level, player, origin, state, face, config, filter);
+		if (plan.isEmpty()) {
 			return;
 		}
+		begin(level, player, config, plan, false);
+		broken = 1;
+		FilonClient.say(player, Component.translatable("filon.start", Component.translatable(shape.translationKey()), plan.size() + 1));
+	}
+
+	/** Clic droit sur une plante mûre, touche armée : on récolte le champ et on replante. */
+	void startHarvest(ClientLevel level, LocalPlayer player, BlockPos origin, BlockState state) {
+		FilonConfig config = FilonClient.config();
+		List<BlockPos> field = VeinFinder.planHarvest(level, origin, state, config);
+		begin(level, player, config, field, true);
+		broken = 0;
+		FilonClient.say(player, Component.translatable("filon.harvest.start", field.size()));
+	}
+
+	private void begin(ClientLevel level, LocalPlayer player, FilonConfig config, List<BlockPos> plan, boolean harvest) {
 		this.level = level;
-		this.originState = state;
 		this.config = config;
+		this.shape = config.shape;
+		this.harvest = harvest;
 		this.tool = player.getMainHandItem().getItem();
 		remaining.clear();
-		remaining.addAll(vein);
+		for (BlockPos pos : plan) {
+			remaining.put(pos.immutable(), level.getBlockState(pos).getBlock());
+		}
 		current = null;
+		currentBlock = null;
 		idleTicks = 0;
-		broken = 1;
 		left = 0;
+		cooldown = 0;
+		replanted = 0;
+		replants.clear();
+		restoreSlot = -1;
 		attackReleased = false;
 		veinKeyReleased = false;
-		FilonClient.say(player, Component.translatable("filon.start", vein.size() + 1));
 	}
 
 	/** Appelé au début de Minecraft.continueAttack. Renvoie true pour remplacer le comportement vanilla. */
@@ -100,7 +150,7 @@ public final class VeinSession {
 		LocalPlayer player = mc.player;
 		MultiPlayerGameMode gameMode = mc.gameMode;
 		if (player == null || gameMode == null || mc.level != level || !player.isAlive()) {
-			reset();
+			reset(player);
 			return false;
 		}
 
@@ -126,11 +176,11 @@ public final class VeinSession {
 		}
 
 		ItemStack held = player.getMainHandItem();
-		if (held.getItem() != tool) {
+		if (!harvest && held.getItem() != tool) {
 			cancel(player, gameMode, Component.translatable("filon.cancel.tool"));
 			return true;
 		}
-		if (held.isDamageableItem() && held.getMaxDamage() - held.getDamageValue() <= config.durabilityMargin) {
+		if (!harvest && held.isDamageableItem() && held.getMaxDamage() - held.getDamageValue() <= config.durabilityMargin) {
 			cancel(player, gameMode, Component.translatable("filon.cancel.durability"));
 			return true;
 		}
@@ -143,24 +193,29 @@ public final class VeinSession {
 			pauseCurrent(gameMode);
 			return true;
 		}
-		step(player, gameMode);
+		if (harvest) {
+			harvestStep(player, gameMode);
+		} else {
+			step(player, gameMode);
+		}
 		return true;
 	}
 
 	/** Filet de sécurité appelé à chaque fin de tick client. */
 	void watchdog(Minecraft mc) {
 		if (isActive() && (mc.player == null || mc.level != level)) {
-			reset();
+			reset(mc.player);
 		}
 	}
 
-	private boolean inVein(BlockPos pos) {
-		return VeinFinder.sameKind(originState, level.getBlockState(pos), config.oreVariants);
+	/** Le bloc prévu est-il encore là ? */
+	private boolean stillThere(BlockPos pos, Block expected) {
+		return level.getBlockState(pos).getBlock() == expected;
 	}
 
 	private void step(LocalPlayer player, MultiPlayerGameMode gameMode) {
 		if (current != null) {
-			if (!inVein(current)) {
+			if (!stillThere(current, currentBlock)) {
 				broken++;
 				current = null;
 			} else if (!player.isWithinBlockInteractionRange(current, 0.5)) {
@@ -173,7 +228,7 @@ public final class VeinSession {
 		}
 
 		if (current == null) {
-			remaining.removeIf(pos -> !inVein(pos));
+			remaining.entrySet().removeIf(entry -> !stillThere(entry.getKey(), entry.getValue()));
 			BlockPos next = nearestReachable(player);
 			if (next == null) {
 				if (remaining.isEmpty() || ++idleTicks > IDLE_LIMIT) {
@@ -182,18 +237,19 @@ public final class VeinSession {
 				return;
 			}
 			idleTicks = 0;
-			remaining.remove(next);
+			Block expected = remaining.remove(next);
 			float progress = level.getBlockState(next).getDestroyProgress(player, level, next);
 			if (progress <= 0) {
 				left++;
 				return;
 			}
 			current = next;
+			currentBlock = expected;
 			ticksOnCurrent = 0;
 			maxTicksOnCurrent = 3 * Mth.ceil(1.0F / progress) + 40;
 		}
 
-		Direction face = Direction.getApproximateNearest(player.getEyePosition().subtract(Vec3.atCenterOf(current)));
+		Direction face = faceTowards(player, current);
 		if (gameMode.continueDestroyBlock(current, face)) {
 			Compat.afterMiningTick(level, player, current, face);
 		} else {
@@ -202,11 +258,100 @@ public final class VeinSession {
 		}
 	}
 
+	// ------------------------------------------------------------------ récolte
+
+	/**
+	 * Une action par période : replanter une plante déjà cueillie, sinon cueillir la plus proche (elle
+	 * part d'un coup, comme au clic). Le semis est le clic droit d'un joueur sur la terre labourée.
+	 */
+	private void harvestStep(LocalPlayer player, MultiPlayerGameMode gameMode) {
+		if (cooldown > 0) {
+			cooldown--;
+			return;
+		}
+		Replant pending = replants.poll();
+		if (pending != null && replant(player, gameMode, pending)) {
+			cooldown = HARVEST_PERIOD - 1;
+			return;
+		}
+		remaining.entrySet().removeIf(entry -> !stillThere(entry.getKey(), entry.getValue()) || !VeinFinder.matureCrop(level.getBlockState(entry.getKey())));
+		BlockPos next = nearestReachable(player);
+		if (next == null) {
+			if ((remaining.isEmpty() && replants.isEmpty()) || ++idleTicks > IDLE_LIMIT) {
+				finish(player, gameMode);
+			}
+			return;
+		}
+		idleTicks = 0;
+		Block crop = remaining.remove(next);
+		Direction face = faceTowards(player, next);
+		gameMode.startDestroyBlock(next, face);
+		Compat.afterMiningTick(level, player, next, face);
+		if (!stillThere(next, crop)) {
+			broken++;
+			if (config.replant) {
+				replants.add(new Replant(next, crop.asItem()));
+			}
+		}
+		cooldown = HARVEST_PERIOD - 1;
+	}
+
+	/** Replante une graine sur la terre sous {@code replant.pos}. Renvoie true si un clic a été fait. */
+	private boolean replant(LocalPlayer player, MultiPlayerGameMode gameMode, Replant replant) {
+		BlockPos soil = replant.pos().below();
+		// Déjà replantée (par un autre joueur) ou plus à portée : on passe.
+		if (!level.getBlockState(replant.pos()).isAir() || !player.isWithinBlockInteractionRange(soil, 0.0)) {
+			return false;
+		}
+		InteractionHand hand = handWith(player, replant.seed());
+		if (hand == null) {
+			return false;
+		}
+		BlockHitResult target = new BlockHitResult(Vec3.atCenterOf(soil).add(0, 0.5, 0), Direction.UP, soil, false);
+		ItemStack used = player.getItemInHand(hand).copy();
+		InteractionResult result = gameMode.useItemOn(player, hand, target);
+		Compat.afterUseItemOn(player, hand, used, result);
+		if (result.consumesAction()) {
+			replanted++;
+		}
+		return true;
+	}
+
+	/**
+	 * La main qui tient la graine : la main secondaire, la main principale, ou une case de la barre
+	 * d'outils qu'on sélectionne (l'ancienne case revient à la fin de la récolte).
+	 */
+	private InteractionHand handWith(LocalPlayer player, Item seed) {
+		if (player.getOffhandItem().is(seed)) {
+			return InteractionHand.OFF_HAND;
+		}
+		if (player.getMainHandItem().is(seed)) {
+			return InteractionHand.MAIN_HAND;
+		}
+		Inventory inventory = player.getInventory();
+		for (int slot = 0; slot < Inventory.SELECTION_SIZE; slot++) {
+			if (inventory.getItem(slot).is(seed)) {
+				if (restoreSlot < 0) {
+					restoreSlot = inventory.getSelectedSlot();
+				}
+				inventory.setSelectedSlot(slot);
+				return InteractionHand.MAIN_HAND;
+			}
+		}
+		return null;
+	}
+
+	// ------------------------------------------------------------------ commun
+
+	private static Direction faceTowards(LocalPlayer player, BlockPos pos) {
+		return Direction.getApproximateNearest(player.getEyePosition().subtract(Vec3.atCenterOf(pos)));
+	}
+
 	private BlockPos nearestReachable(LocalPlayer player) {
 		Vec3 eye = player.getEyePosition();
 		BlockPos best = null;
 		double bestDistance = Double.MAX_VALUE;
-		for (BlockPos pos : remaining) {
+		for (BlockPos pos : remaining.keySet()) {
 			if (!player.isWithinBlockInteractionRange(pos, 0.0)) {
 				continue;
 			}
@@ -229,7 +374,7 @@ public final class VeinSession {
 	private void pauseCurrent(MultiPlayerGameMode gameMode) {
 		if (current != null) {
 			gameMode.stopDestroyBlock();
-			remaining.add(current);
+			remaining.put(current, currentBlock);
 			current = null;
 		}
 	}
@@ -239,24 +384,36 @@ public final class VeinSession {
 			gameMode.stopDestroyBlock();
 		}
 		left += remaining.size();
-		FilonClient.say(player, left == 0
-				? Component.translatable("filon.done", broken)
-				: Component.translatable("filon.done.partial", broken, left));
-		reset();
+		Component message;
+		if (harvest) {
+			message = Component.translatable("filon.harvest.done", broken, replanted);
+		} else if (left == 0) {
+			message = Component.translatable("filon.done", broken);
+		} else {
+			message = Component.translatable("filon.done.partial", broken, left);
+		}
+		FilonClient.say(player, message);
+		reset(player);
 	}
 
 	private void cancel(LocalPlayer player, MultiPlayerGameMode gameMode, Component message) {
 		gameMode.stopDestroyBlock();
 		FilonClient.say(player, message);
-		reset();
+		reset(player);
 	}
 
-	private void reset() {
+	private void reset(LocalPlayer player) {
+		if (restoreSlot >= 0 && player != null) {
+			player.getInventory().setSelectedSlot(restoreSlot);
+		}
+		restoreSlot = -1;
 		level = null;
-		originState = null;
 		config = null;
+		shape = null;
 		tool = null;
 		current = null;
+		currentBlock = null;
 		remaining.clear();
+		replants.clear();
 	}
 }

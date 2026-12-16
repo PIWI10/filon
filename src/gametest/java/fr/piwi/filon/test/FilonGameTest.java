@@ -2,6 +2,7 @@ package fr.piwi.filon.test;
 
 import fr.piwi.filon.FilonClient;
 import fr.piwi.filon.FilonConfig;
+import fr.piwi.filon.MiningShape;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
@@ -10,6 +11,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 import javax.imageio.ImageIO;
@@ -60,10 +63,16 @@ public class FilonGameTest implements FabricClientGameTest {
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
 			outlineIsDrawn();
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
+			tunnelChosenWithTheWheel();
+			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
+			treeStaysAboveTheCut();
+			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
+			harvestAndReplant();
+			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
 			wallOfDiamonds();
 
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
-			FilonClient.LOGGER.info("[test] OK : les six scènes sont passées");
+			FilonClient.LOGGER.info("[test] OK : les neuf scènes sont passées");
 		} catch (IOException e) {
 			throw new AssertionError(e);
 		}
@@ -130,6 +139,159 @@ public class FilonGameTest implements FabricClientGameTest {
 		if (blocks.get(new BlockPos(3, 101, 7)) != Blocks.STONE) errors.add("la pierre derrière le filon a été cassée");
 		check(errors.isEmpty(), "mur de diamants : " + String.join(" ; ", errors));
 		FilonClient.LOGGER.info("[test] OK scène 5 : {} minerais (dont 1 deepslate) cassés dans le mur, la pierre est intacte", vein.size());
+	}
+
+	// ------------------------------------------------------------------ scène 7 : tunnel, choisi à la molette
+
+	/**
+	 * La molette, touche Filon tenue, passe du filon au tunnel sans changer de case. Le tunnel 3 × 3
+	 * creuse deux couches dans le mur et laisse le coffre qui se trouvait sur son chemin.
+	 */
+	private void tunnelChosenWithTheWheel() {
+		arena();
+		server.runCommand("fill -3 100 6 9 104 10 stone");
+		BlockPos chest = new BlockPos(4, 102, 7);
+		server.runCommand(setblock(chest, "chest"));
+		equip("iron_pickaxe");
+		command("filon max 18");
+
+		BlockPos target = new BlockPos(3, 101, 6);
+		aim(target);
+		int slot = ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		ctx.waitTicks(2);
+		ctx.getInput().scroll(-1);
+		ctx.waitTicks(2);
+		check(ctx.computeOnClient(mc -> FilonClient.config().shape) == MiningShape.TUNNEL,
+				"la molette devait passer au tunnel, forme : " + ctx.computeOnClient(mc -> FilonClient.config().shape));
+		check(ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot()) == slot, "la molette a changé de case alors que la touche Filon était tenue");
+		// 8 blocs autour du bloc visé + 8 dans la couche suivante (le coffre reste) + le bloc visé.
+		ctx.waitFor(mc -> FilonClient.previewCount() == 17, 40);
+
+		ctx.getInput().holdKey(options -> options.keyAttack);
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 200);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 3000);
+		ctx.getInput().releaseKey(options -> options.keyAttack);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(20);
+
+		List<BlockPos> tunnel = new ArrayList<>();
+		for (int z = 6; z <= 7; z++) {
+			for (int x = 2; x <= 4; x++) {
+				for (int y = 100; y <= 102; y++) {
+					BlockPos pos = new BlockPos(x, y, z);
+					if (!pos.equals(chest)) {
+						tunnel.add(pos);
+					}
+				}
+			}
+		}
+		List<BlockPos> walls = List.of(new BlockPos(3, 101, 8), new BlockPos(1, 101, 6), new BlockPos(5, 101, 7), new BlockPos(3, 103, 6), new BlockPos(3, 99, 6));
+		Map<BlockPos, Block> blocks = onServer(concat(tunnel, walls, List.of(chest)));
+		List<String> errors = new ArrayList<>();
+		for (BlockPos pos : tunnel) {
+			if (blocks.get(pos) != Blocks.AIR) errors.add(pos + " devrait être creusé (serveur : " + blocks.get(pos) + ")");
+		}
+		for (BlockPos pos : walls) {
+			if (blocks.get(pos) != Blocks.STONE) errors.add(pos + " est hors du tunnel (serveur : " + blocks.get(pos) + ")");
+		}
+		if (blocks.get(chest) != Blocks.CHEST) errors.add("le coffre a été cassé");
+		check(errors.isEmpty(), "tunnel : " + String.join(" ; ", errors));
+		FilonClient.LOGGER.info("[test] OK scène 7 : forme changée à la molette sans changer de case, tunnel 3×3 de {} blocs, le coffre et les murs intacts", tunnel.size());
+	}
+
+	// ------------------------------------------------------------------ scène 8 : arbre
+
+	/** En mode arbre, les bûches au-dessus de la coupe partent, celle du dessous et les feuilles restent. */
+	private void treeStaysAboveTheCut() {
+		arena();
+		List<BlockPos> above = List.of(new BlockPos(3, 102, 5), new BlockPos(3, 103, 5), new BlockPos(3, 104, 5),
+				new BlockPos(4, 104, 6), new BlockPos(2, 104, 5));
+		BlockPos cut = new BlockPos(3, 101, 5);
+		BlockPos stump = new BlockPos(3, 100, 5);
+		BlockPos leaves = new BlockPos(3, 105, 5);
+		for (BlockPos pos : concat(above, List.of(cut, stump))) {
+			server.runCommand(setblock(pos, "oak_log"));
+		}
+		server.runCommand(setblock(leaves, "oak_leaves[persistent=true]"));
+		equip("iron_axe");
+		command("filon shape tree");
+
+		aim(cut);
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		ctx.waitFor(mc -> FilonClient.previewCount() == above.size() + 1, 40);
+		breakBlock(cut);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2000);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(20);
+
+		Map<BlockPos, Block> blocks = onServer(concat(above, List.of(stump, leaves)));
+		List<String> errors = new ArrayList<>();
+		for (BlockPos pos : above) {
+			if (blocks.get(pos) != Blocks.AIR) errors.add(pos + " devrait être abattu (serveur : " + blocks.get(pos) + ")");
+		}
+		if (blocks.get(stump) != Blocks.OAK_LOG) errors.add("la bûche sous la coupe a été cassée");
+		if (blocks.get(leaves) != Blocks.OAK_LEAVES) errors.add("les feuilles ont été cassées");
+		check(errors.isEmpty(), "arbre : " + String.join(" ; ", errors));
+		FilonClient.LOGGER.info("[test] OK scène 8 : arbre abattu au-dessus de la coupe ({} bûches), souche et feuilles intactes", above.size() + 1);
+	}
+
+	// ------------------------------------------------------------------ scène 9 : récolte
+
+	/**
+	 * Clic droit sur une plante mûre, touche tenue : tout le champ mûr est cueilli puis replanté avec les
+	 * graines de la barre d'outils, la plante pas encore mûre reste, et la houe revient en main.
+	 */
+	private void harvestAndReplant() {
+		arena();
+		server.runCommand("fill 1 99 5 5 99 7 farmland");
+		server.runCommand("fill 1 100 5 5 100 7 wheat[age=7]");
+		BlockPos young = new BlockPos(3, 100, 6);
+		server.runCommand(setblock(young, "wheat[age=3]"));
+		server.runCommand("clear @a");
+		server.runCommand("give @a iron_hoe");
+		server.runCommand("item replace entity @a hotbar.3 with wheat_seeds 64");
+		ctx.waitTicks(30);
+		List<BlockPos> ripe = new ArrayList<>();
+		for (int x = 1; x <= 5; x++) {
+			for (int z = 5; z <= 7; z++) {
+				BlockPos pos = new BlockPos(x, 100, z);
+				if (!pos.equals(young)) {
+					ripe.add(pos);
+				}
+			}
+		}
+
+		BlockPos clicked = new BlockPos(3, 100, 5);
+		aim(clicked);
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		ctx.waitFor(mc -> FilonClient.previewCount() == ripe.size(), 40);
+		ctx.getInput().pressKey(options -> options.keyUse);
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 40);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 1200);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(20);
+
+		Map<BlockPos, BlockState> states = server.computeOnServer(s -> {
+			Map<BlockPos, BlockState> result = new LinkedHashMap<>();
+			for (BlockPos pos : concat(ripe, List.of(young))) {
+				result.put(pos, s.overworld().getBlockState(pos));
+			}
+			return result;
+		});
+		List<String> errors = new ArrayList<>();
+		for (BlockPos pos : ripe) {
+			BlockState state = states.get(pos);
+			if (!state.is(Blocks.WHEAT) || state.getValue(CropBlock.AGE) != 0) errors.add(pos + " devrait être replanté (serveur : " + state + ")");
+		}
+		if (!states.get(young).is(Blocks.WHEAT) || states.get(young).getValue(CropBlock.AGE) != 3) errors.add("la jeune pousse a été touchée");
+		int slot = ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
+		if (slot != 0) errors.add("la case de la houe n'est pas revenue (case " + slot + ")");
+		// Le nombre de graines ne dit rien : le joueur ramasse aussi celles que lâchent les plantes cueillies.
+		int replanted = ctx.computeOnClient(mc -> FilonClient.session().replanted());
+		if (replanted != ripe.size()) errors.add(replanted + " clics de semis réussis au lieu de " + ripe.size());
+		check(errors.isEmpty(), "récolte : " + String.join(" ; ", errors));
+		FilonClient.LOGGER.info("[test] OK scène 9 : {} plantes mûres cueillies et replantées, la jeune pousse intacte, la houe revenue en main", ripe.size());
 	}
 
 	// ------------------------------------------------------------------ scène 6 : le contour se voit

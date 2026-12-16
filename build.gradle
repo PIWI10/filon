@@ -62,6 +62,8 @@ jar {
 
 test {
 	useJUnitPlatform()
+	// LangFilesTest vérifie que chaque clé de traduction citée dans le code existe.
+	systemProperty 'filon.sources', file('src').absolutePath
 	// Le chargement des registres du jeu écrit un dossier logs/ : on le garde dans build/.
 	workingDir = layout.buildDirectory.dir('test-run').get().asFile
 	doFirst {

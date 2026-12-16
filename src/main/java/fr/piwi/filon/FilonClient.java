@@ -11,7 +11,15 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
@@ -48,6 +56,8 @@ public final class FilonClient implements ClientModInitializer {
 	private static FilonConfig previewConfig;
 	private static int previewCount;
 	private static List<BlockPos> previewBlocks = List.of();
+	private static boolean previewHarvest;
+	private static Direction previewFace;
 	private static boolean previewShown;
 	private static final VeinHighlight HIGHLIGHT = new VeinHighlight();
 
@@ -122,8 +132,20 @@ public final class FilonClient implements ClientModInitializer {
 
 		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> {
 			if (!SESSION.isActive() && armed()) {
-				SESSION.start(level, player, pos, state);
+				SESSION.start(level, player, pos, state, hitFace(Minecraft.getInstance(), player, pos));
 			}
+		});
+		// Récolte : clic droit sur une plante mûre, touche armée. Le clic lui-même continue comme
+		// d'habitude (PASS) : sur une plante mûre il ne fait rien, la récolte part au tick suivant.
+		UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+			if (level.isClientSide() && hand == InteractionHand.MAIN_HAND && !SESSION.isActive() && armed()
+					&& level instanceof ClientLevel clientLevel && player instanceof LocalPlayer localPlayer) {
+				BlockState state = level.getBlockState(hit.getBlockPos());
+				if (VeinFinder.matureCrop(state)) {
+					SESSION.startHarvest(clientLevel, localPlayer, hit.getBlockPos(), state);
+				}
+			}
+			return InteractionResult.PASS;
 		});
 		ClientTickEvents.END_CLIENT_TICK.register(FilonClient::onEndTick);
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> FilonCommands.register(dispatcher));
@@ -160,6 +182,29 @@ public final class FilonClient implements ClientModInitializer {
 		highlight(config);
 	}
 
+	/** La face du bloc que le joueur frappait (celle sous le viseur, sinon celle tournée vers ses yeux). */
+	static Direction hitFace(Minecraft mc, LocalPlayer player, BlockPos pos) {
+		if (mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(pos)) {
+			return hit.getDirection();
+		}
+		return Direction.getApproximateNearest(player.getEyePosition().subtract(Vec3.atCenterOf(pos)));
+	}
+
+	/**
+	 * Molette pendant que la touche Filon est tenue : change de forme au lieu de changer de case.
+	 * Renvoie true si le défilement est pris par Filon (appelé par MouseHandlerMixin).
+	 */
+	public static boolean scrolled(double amount) {
+		Minecraft mc = Minecraft.getInstance();
+		if (amount == 0 || mc.player == null || veinKey == null || !veinKey.isDown() || Compat.screenOpen(mc)) {
+			return false;
+		}
+		MiningShape next = config().shape.cycle(amount > 0 ? -1 : 1);
+		store.update(config -> config.shape = next);
+		say(mc.player, Component.translatable("filon.shape.selected", Component.translatable(next.translationKey())));
+		return true;
+	}
+
 	/** Contour du filon visé, ou des blocs qui restent pendant le minage. */
 	private static void highlight(FilonConfig config) {
 		if (SESSION.isActive()) {
@@ -167,7 +212,7 @@ public final class FilonClient implements ClientModInitializer {
 			if (used.highlight) {
 				HIGHLIGHT.draw(SESSION.plannedBlocks(), SESSION.currentBlock(), used.rgb());
 			}
-		} else if (config.highlight && previewCount > 1) {
+		} else if (config.highlight && (previewCount > 1 || previewHarvest)) {
 			HIGHLIGHT.draw(previewBlocks, null, config.rgb());
 		} else {
 			HIGHLIGHT.clear();
@@ -194,36 +239,45 @@ public final class FilonClient implements ClientModInitializer {
 			previewState = null;
 			previewCount = 0;
 			previewBlocks = List.of();
+			previewHarvest = false;
 			if (!quiet) {
 				hidePreview(player);
 			}
 			return;
 		}
 		BlockState state = mc.level.getBlockState(pos);
-		boolean moved = !pos.equals(previewPos) || state != previewState || config != previewConfig;
+		Direction face = hitFace(mc, player, pos);
+		boolean moved = !pos.equals(previewPos) || state != previewState || config != previewConfig || face != previewFace;
 		if (!moved && tick % 10 != 0) {
 			return;
 		}
 		List<BlockPos> blocks = new ArrayList<>();
-		if (VeinFinder.canStart(player, state, config, filter())) {
+		boolean harvest = VeinFinder.matureCrop(state);
+		if (harvest) {
+			blocks.addAll(VeinFinder.planHarvest(mc.level, pos, state, config));
+		} else if (VeinFinder.canStart(player, state, config, filter())) {
 			blocks.add(pos.immutable());
-			blocks.addAll(VeinFinder.find(mc.level, pos, state, config, filter()));
+			blocks.addAll(VeinFinder.plan(mc.level, player, pos, state, face, config, filter()));
 		}
 		int count = blocks.size();
 		boolean changed = moved || count != previewCount;
+		previewHarvest = harvest && count > 0;
 		previewPos = pos.immutable();
 		previewState = state;
+		previewFace = face;
 		previewConfig = config;
 		previewCount = count;
 		previewBlocks = List.copyOf(blocks);
 		if (quiet) {
 			return;
 		}
-		if (count <= 1 || !config.preview) {
+		if ((count <= 1 && !previewHarvest) || !config.preview) {
 			hidePreview(player);
 		} else if (changed || tick % 20 == 0) {
 			// Le message s'efface tout seul au bout de 3 s : on le repose tant que le filon est visé.
-			player.sendOverlayMessage(Component.translatable("filon.preview", count));
+			player.sendOverlayMessage(harvest
+					? Component.translatable("filon.harvest.preview", count)
+					: Component.translatable("filon.preview", Component.translatable(config.shape.translationKey()), count));
 			previewShown = true;
 		}
 	}

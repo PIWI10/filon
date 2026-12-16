@@ -1,14 +1,21 @@
 package fr.piwi.filon;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.NetherWartBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.ArrayList;
 import java.util.List;
 
-/** Applique les réglages au monde : quels blocs forment un filon avec le bloc de départ. */
+/** Applique les réglages au monde : quels blocs partent avec le bloc de départ. */
 public final class VeinFinder {
+	/** Rayon horizontal d'une récolte autour de la plante cliquée. */
+	public static final int HARVEST_RADIUS = 8;
+
 	private VeinFinder() {
 	}
 
@@ -33,14 +40,73 @@ public final class VeinFinder {
 		return config.minFood == 0 || player.getFoodData().getFoodLevel() > config.minFood;
 	}
 
+	/**
+	 * Un bloc qu'une forme géométrique (tunnel, escalier…) peut casser : ni air ni liquide, pas un bloc
+	 * incassable, pas un coffre ni un autre bloc qui contient quelque chose, permis par la liste, et qui
+	 * tombe avec l'outil en main si le réglage le demande.
+	 */
+	public static boolean mineable(Level level, Player player, BlockPos pos, FilonConfig config, BlockFilter filter) {
+		if (!level.isLoaded(pos)) {
+			return false;
+		}
+		BlockState state = level.getBlockState(pos);
+		if (state.isAir() || state.liquid() || state.hasBlockEntity() || state.getDestroySpeed(level, pos) < 0 || !filter.allows(state)) {
+			return false;
+		}
+		return !config.requireCorrectTool || player.hasCorrectToolForDrops(state);
+	}
+
 	/** Positions du filon, hors bloc de départ, dans la limite de {@code maxBlocks - 1} blocs. */
 	public static List<BlockPos> find(Level level, BlockPos origin, BlockState originState, FilonConfig config, BlockFilter filter) {
-		return VeinSearch.find(origin, config.maxBlocks - 1, config.diagonals, pos -> {
-			if (!level.isLoaded(pos)) {
-				return false;
+		return VeinSearch.find(origin, config.maxBlocks - 1, config.diagonals, pos -> sameKindAt(level, pos, originState, config, filter));
+	}
+
+	/** Ce que mine la forme des réglages quand on casse {@code origin} par sa face {@code face}, bloc de départ exclu. */
+	public static List<BlockPos> plan(Level level, Player player, BlockPos origin, BlockState originState, Direction face, FilonConfig config, BlockFilter filter) {
+		ShapePlanner.Hit hit = new ShapePlanner.Hit(origin, face, player.getDirection(), player.blockPosition().getY(), config.maxBlocks, config.diagonals);
+		return ShapePlanner.plan(config.shape, hit,
+				pos -> mineable(level, player, pos, config, filter),
+				pos -> sameKindAt(level, pos, originState, config, filter));
+	}
+
+	private static boolean sameKindAt(Level level, BlockPos pos, BlockState originState, FilonConfig config, BlockFilter filter) {
+		if (!level.isLoaded(pos)) {
+			return false;
+		}
+		BlockState state = level.getBlockState(pos);
+		return sameKind(originState, state, config.oreVariants) && filter.allows(state) && state.getDestroySpeed(level, pos) >= 0;
+	}
+
+	// ------------------------------------------------------------------ récolte
+
+	/** Une plante qu'on peut récolter : blé, carottes, pommes de terre, betteraves, verrues du Nether… à maturité. */
+	public static boolean matureCrop(BlockState state) {
+		if (state.getBlock() instanceof CropBlock crop) {
+			return crop.isMaxAge(state);
+		}
+		if (state.getBlock() instanceof NetherWartBlock) {
+			return state.getValue(NetherWartBlock.AGE) >= NetherWartBlock.MAX_AGE;
+		}
+		return false;
+	}
+
+	/**
+	 * Le champ autour de la plante cliquée, elle comprise : les plantes mûres de la même espèce reliées à
+	 * elle. Le chemin passe aussi par les plantes pas encore mûres, qui restent en place.
+	 */
+	public static List<BlockPos> planHarvest(Level level, BlockPos origin, BlockState originState, FilonConfig config) {
+		List<BlockPos> field = new ArrayList<>();
+		field.add(origin.immutable());
+		for (BlockPos pos : VeinSearch.find(origin, Integer.MAX_VALUE, true, pos -> level.isLoaded(pos)
+				&& Math.abs(pos.getX() - origin.getX()) <= HARVEST_RADIUS && Math.abs(pos.getZ() - origin.getZ()) <= HARVEST_RADIUS
+				&& Math.abs(pos.getY() - origin.getY()) <= 1 && level.getBlockState(pos).getBlock() == originState.getBlock())) {
+			if (field.size() >= config.maxBlocks) {
+				break;
 			}
-			BlockState state = level.getBlockState(pos);
-			return sameKind(originState, state, config.oreVariants) && filter.allows(state) && state.getDestroySpeed(level, pos) >= 0;
-		});
+			if (matureCrop(level.getBlockState(pos))) {
+				field.add(pos);
+			}
+		}
+		return field;
 	}
 }

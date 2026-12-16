@@ -42,6 +42,10 @@ public final class FilonConfig {
 	@SerializedName(value = "maxBlocks", alternate = {"maxBlocs"})
 	public int maxBlocks = 64;
 	public Mode mode = Mode.HOLD;
+	/** Ce que mine un coup : le filon, un tunnel, un escalier, un arbre… (molette, touche Filon tenue). */
+	public MiningShape shape = MiningShape.VEIN;
+	/** Récolte (clic droit sur une plante mûre) : replanter avec les graines de l'inventaire. */
+	public boolean replant = true;
 	/** On s'arrête quand l'outil n'a plus que cette durabilité (0 = jusqu'à la casse). */
 	@SerializedName(value = "durabilityMargin", alternate = {"margeDurabilite"})
 	public int durabilityMargin = 2;
@@ -78,6 +82,9 @@ public final class FilonConfig {
 		}
 		if (listMode == null) {
 			listMode = ListMode.OFF;
+		}
+		if (shape == null) {
+			shape = MiningShape.VEIN;
 		}
 		Integer rgb = parseColor(color);
 		color = rgb == null ? DEFAULT_COLOR : formatColor(rgb);

@@ -62,6 +62,12 @@ final class FilonCommands {
 		root.then(flag("variants", (config, value) -> config.oreVariants = value));
 		root.then(flag("preview", (config, value) -> config.preview = value));
 		root.then(flag("highlight", (config, value) -> config.highlight = value));
+		root.then(flag("replant", (config, value) -> config.replant = value));
+		LiteralArgumentBuilder<FabricClientCommandSource> shape = ClientCommands.literal("shape");
+		for (MiningShape value : MiningShape.values()) {
+			shape.then(choice("shape", value.id(), config -> config.shape = value));
+		}
+		root.then(shape);
 		root.then(ClientCommands.literal("color")
 				.then(ClientCommands.argument("rgb", StringArgumentType.greedyString())
 						.suggests((context, builder) -> suggest(List.of(FilonConfig.DEFAULT_COLOR, "#FFB840", "#7CFF6B", "#FF5C8A", "#FFFFFF"), builder))
@@ -163,6 +169,8 @@ final class FilonCommands {
 		String version = FabricLoader.getInstance().getModContainer("filon")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("?");
 		source.sendFeedback(Component.translatable("filon.cmd.status", version));
+		source.sendFeedback(Component.literal("  shape " + config.shape.id() + " (").append(Component.translatable(config.shape.translationKey()))
+				.append(Component.literal(") · replant " + onOff(config.replant))));
 		source.sendFeedback(Component.literal("  max " + config.maxBlocks + " · mode " + lower(config.mode)
 				+ " · tool " + onOff(config.requireCorrectTool) + " · diagonals " + onOff(config.diagonals)));
 		source.sendFeedback(Component.literal("  floor " + onOff(config.protectFloor) + " · variants " + onOff(config.oreVariants)

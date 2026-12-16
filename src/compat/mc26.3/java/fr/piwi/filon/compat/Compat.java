@@ -7,6 +7,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ServerboundPunchPacket;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
@@ -28,5 +30,12 @@ public final class Compat {
 	public static void afterMiningTick(ClientLevel level, LocalPlayer player, BlockPos pos, Direction face) {
 		player.swing(InteractionHand.MAIN_HAND, player.getMainHandItem().getAttackAnimation(), false);
 		player.connection.send(ServerboundPunchPacket.INSTANCE);
+	}
+
+	/** Ce que fait Minecraft.startUseItem (26.3) après un clic droit réussi sur un bloc : le geste du bras. */
+	public static void afterUseItemOn(LocalPlayer player, InteractionHand hand, ItemStack used, InteractionResult result) {
+		if (result instanceof InteractionResult.Success success && success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
+			player.swing(hand, used.getInteractAnimation(), false);
+		}
 	}
 }
