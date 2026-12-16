@@ -11,13 +11,28 @@
 Filon est un vein miner pour Minecraft (Fabric) qui vit **entièrement côté client**. FTB Ultimine et
 ses cousins demandent au serveur de casser tout le filon d'un coup, ce qui exige le mod côté serveur.
 Filon casse les blocs **un par un, à la vitesse normale**, avec exactement les paquets que tu
-enverrais en les minant toi-même. Il marche sur un serveur vanilla qui n'a aucun mod.
+enverrais en les minant toi-même. Il marche sur un serveur vanilla qui n'a aucun mod, et un vrai
+serveur Paper accepte chacun de ses blocs (c'est testé, voir [Tests](#tests)).
 
-| 1. Vise : la barre d'action donne la taille du filon | 2. Casse un bloc : le reste suit, bloc par bloc | 3. Terminé : 7 diamants pour un clic |
-|---|---|---|
-| ![Aperçu d'un filon de 7 diamants](docs/screenshots/preview.png) | ![Le filon en train d'être miné](docs/screenshots/mining.png) | ![Le filon est miné](docs/screenshots/done.png) |
+<p align="center">
+  <img src="docs/demo.gif" width="720" alt="On vise un filon de diamants : il est entouré de bleu ; on casse un bloc : le reste est miné bloc par bloc, le bloc en cours en ambre">
+</p>
 
-<sub>Les trois captures viennent du test automatique en jeu : un vrai client qui mine sur un serveur dédié qui n'a pas le mod.</sub>
+<sub>Une vraie capture du jeu, enregistrée par le test automatique en jeu : un client avec Filon qui mine sur un serveur dédié qui n'a pas le mod.</sub>
+
+## Ce qu'il fait
+
+- **Minage en filon** : tiens la touche, casse un bloc, le reste du filon suit, le plus proche d'abord.
+- **Formes** : molette, touche tenue, pour passer à un tunnel 3 × 3, un couloir 1 × 2, un escalier
+  qui descend ou qui monte, un carré 3 × 3, ou un arbre. Un tunnel contourne les coffres au lieu de
+  les casser.
+- **Récolte** : clic droit sur une plante mûre, touche tenue : le champ mûr est cueilli puis
+  replanté avec les graines de ta barre d'outils.
+- **Contour** : le filon visé est entouré dans le monde avant de le casser, puis les blocs qui
+  restent pendant le minage. Un bloc caché reste caché.
+- **Réglages** : `/filon` en jeu, un écran de réglages (avec Mod Menu et YetAnotherConfigLib), ou
+  `config/filon.json`, relu dès que tu l'enregistres.
+- En français, anglais, allemand et espagnol.
 
 ## Installation
 
@@ -26,6 +41,8 @@ enverrais en les minant toi-même. Il marche sur un serveur vanilla qui n'a aucu
 2. Mets [Fabric API](https://modrinth.com/mod/fabric-api) pour cette version dans ton dossier `mods`.
 3. Télécharge le jar de Filon pour ta version depuis la
    [dernière release](https://github.com/PIWI10/filon/releases/latest) et mets-le aussi dans `mods`.
+4. Facultatif, pour l'écran de réglages : [Mod Menu](https://modrinth.com/mod/modmenu) et
+   [YetAnotherConfigLib](https://modrinth.com/mod/yacl). Tout marche aussi sans eux.
 
 | Minecraft | Jar à télécharger |
 |---|---|
@@ -39,69 +56,105 @@ tourne déjà.
 
 ## Utilisation
 
-1. Maintiens **²** (sous Échap ; c'est ` en QWERTY, la même touche que FTB Ultimine).
-2. Casse un bloc normalement (clic gauche).
-3. Le reste du filon (blocs identiques qui se touchent, y compris par les coins) est miné tout seul,
-   le plus proche d'abord. Tu peux relâcher les deux touches.
+### Filons
 
-- Tant que la touche est tenue, la barre d'action indique combien de blocs compte le filon visé.
-- Un minerai et sa version deepslate comptent comme le même filon.
-- Seuls les blocs à portée de bras (4,5 blocs) sont minés. Si tu t'approches, la suite reprend.
-  Après 3 s sans aucun bloc à portée, le filon s'arrête.
-- **Arrêter** : un nouveau clic gauche, ou rappuyer sur la touche Filon.
-- Le filon s'arrête aussi si tu changes d'outil ou si l'outil n'a plus que 2 de durabilité.
-- Il se met en pause quand un menu est ouvert ou que tu manges.
+1. Tiens **²** (la touche sous Échap ; c'est **`** sur un clavier QWERTY, la même touche que FTB Ultimine).
+2. Casse un bloc normalement (clic gauche).
+3. Le reste du filon (les blocs identiques qui se touchent, coins compris) est miné tout seul, le
+   plus proche d'abord. Tu peux lâcher les deux touches.
+
+- Tant que la touche est tenue, le filon visé est entouré et la barre d'action donne sa taille.
+- Un minerai et sa version deepslate comptent comme un seul filon.
+- Seuls les blocs à portée de bras (4,5 blocs) sont minés. Approche-toi et le filon continue. Au bout
+  de 3 s sans rien à portée, il s'arrête.
+- **Pour arrêter** : un nouveau clic gauche, ou un nouvel appui sur la touche Filon.
+- Il s'arrête aussi quand tu changes d'outil, quand l'outil n'a plus que 2 de durabilité, ou quand tu
+  as trop faim (si tu as fixé une limite). Il se met en pause quand un menu est ouvert ou que tu manges.
 - Il ne casse jamais le bloc sur lequel tu te tiens.
 - Aucun filon ne démarre si l'outil en main ne fait pas tomber le bloc (un minerai à la main, par
   exemple) : rien n'est gâché.
-- Tu préfères un appui à une touche tenue ? `/filon mode toggle` en fait un interrupteur.
+- Tu préfères appuyer une fois plutôt que tenir ? `/filon mode toggle` fait de la touche un interrupteur.
 - La touche se change dans Options → Commandes → Touches → Filon.
+
+### Formes
+
+Tiens la touche Filon et **fais tourner la molette** : la forme change (pas la case de la barre
+d'outils), et la barre d'action dit laquelle. `/filon shape <nom>` fait pareil.
+
+| Forme | Ce que mine un coup |
+|---|---|
+| `vein` | les blocs identiques qui se touchent (par défaut) |
+| `tunnel` | 3 × 3, qui s'enfonce dans la face frappée (vers le bas si tu frappes le dessus) |
+| `corridor` | 1 de large × 2 de haut, à ta hauteur |
+| `stairs_down` / `stairs_up` | un escalier d'un bloc de large, trois de haut, dans la direction où tu regardes |
+| `square` | une seule couche de 3 × 3 |
+| `tree` | les bûches de la même essence, à hauteur de la coupe ou au-dessus, à 6 blocs au plus : la souche et une maison en rondins à côté restent |
+
+Les formes ne cassent jamais l'air, les liquides, les blocs incassables, ni les blocs qui contiennent
+quelque chose (coffres, fourneaux, panneaux…). La liste de blocs et la règle de l'outil adapté
+s'appliquent aussi. L'arbre est abattu aussi loin que porte ton bras : un tronc très haut demande une
+seconde coupe plus haut.
+
+### Récolte
+
+Tiens la touche Filon et fais un **clic droit sur une plante mûre** (blé, carottes, pommes de terre,
+betteraves, verrues du Nether…). Les plantes mûres de la même espèce autour sont cueillies une à une
+(environ cinq par seconde, cueillette et semis alternent), et chacune est replantée avec une graine de
+ta main secondaire, de ta main principale ou de ta barre d'outils (la case revient ensuite). Les
+jeunes pousses restent. `/filon replant off` cueille sans replanter.
 
 ## Commandes
 
-Tous les réglages se changent en jeu avec `/filon`. C'est une commande client : elle marche sur
-n'importe quel serveur et rien ne lui est envoyé.
+Chaque réglage se change en jeu avec `/filon`. C'est une commande client : elle marche sur n'importe
+quel serveur et rien ne lui est envoyé.
 
 | Commande | Effet |
 |---|---|
 | `/filon` | Affiche les réglages |
 | `/filon help` | Liste les commandes |
-| `/filon max <1-1024>` | Taille maximale d'un filon, premier bloc compris (64 par défaut) |
-| `/filon mode hold\|toggle` | Maintenir la touche, ou un appui pour activer et un pour désactiver |
-| `/filon tool on\|off` | Ne démarre qu'avec un outil qui fait tomber le bloc (activé par défaut) |
-| `/filon diagonals on\|off` | Suit les arêtes et les coins, ou les faces seulement (activé par défaut) |
-| `/filon floor on\|off` | Ne casse jamais le bloc sur lequel tu te tiens (activé par défaut) |
+| `/filon config` | Ouvre l'écran de réglages (demande YetAnotherConfigLib) |
+| `/filon shape <forme>` | `vein`, `tunnel`, `corridor`, `stairs_down`, `stairs_up`, `square`, `tree` |
+| `/filon max <1-1024>` | Taille maximale d'un filon ou d'une forme, premier bloc compris (64 par défaut) |
+| `/filon mode hold\|toggle` | Tenir la touche, ou un appui pour activer et un pour désactiver |
+| `/filon tool on\|off` | Ne démarrer qu'avec un outil qui fait tomber le bloc (activé par défaut) |
+| `/filon diagonals on\|off` | Suivre les arêtes et les coins, ou les faces seulement (activé par défaut) |
+| `/filon floor on\|off` | Ne jamais casser le bloc sous tes pieds (activé par défaut) |
 | `/filon variants on\|off` | Un minerai et sa version deepslate forment un seul filon (activé par défaut) |
-| `/filon preview on\|off` | Affiche la taille du filon visé (activé par défaut) |
-| `/filon margin <n>` | S'arrête quand il reste cette durabilité à l'outil (2 par défaut, 0 = jusqu'à la casse) |
-| `/filon food <0-20>` | S'arrête quand la barre de faim descend à cette valeur (0 par défaut = jamais) |
-| `/filon list off\|allow\|deny` | Ignore la liste de blocs, ne mine que ses blocs, ou ne mine jamais ses blocs |
-| `/filon add [bloc\|#tag]` | Ajoute un bloc ou un tag à la liste. Sans argument : le bloc que tu vises |
+| `/filon preview on\|off` | Afficher la taille du filon visé (activé par défaut) |
+| `/filon highlight on\|off` | Entourer le filon dans le monde (activé par défaut) |
+| `/filon color <#RRVVBB>` | Couleur du contour (`#4FD8FF` par défaut) |
+| `/filon replant on\|off` | Replanter après une récolte (activé par défaut) |
+| `/filon margin <n>` | S'arrêter quand l'outil n'a plus que cette durabilité (2 par défaut, 0 = jusqu'à la casse) |
+| `/filon food <0-20>` | S'arrêter quand la faim descend à cette valeur (0 par défaut = jamais) |
+| `/filon list off\|allow\|deny` | Ignorer la liste de blocs, ne miner que ses blocs, ou jamais ses blocs |
+| `/filon add [bloc\|#tag]` | Ajoute un bloc ou un tag à la liste. Sans argument : le bloc visé |
 | `/filon remove <bloc\|#tag>` · `/filon clear` | Retire une entrée, ou vide la liste |
 | `/filon reload` · `/filon reset` | Relit le fichier, ou revient aux réglages par défaut |
 
 Deux exemples :
 
 ```
-/filon list allow        seuls les blocs de la liste forment des filons…
+/filon list allow            seuls les blocs de la liste forment des filons…
 /filon add #minecraft:logs   …et la liste, c'est : toutes les bûches
 ```
 
 ```
 /filon list deny         tous les blocs forment des filons, sauf…
-/filon add               …le bloc que tu vises (la pierre, par exemple)
+/filon add               …le bloc visé (la pierre, par exemple)
 ```
 
 ## Réglages
 
-`config/filon.json` est créé au premier lancement et réécrit par les commandes. Tu peux aussi le
-modifier pendant que le jeu tourne : il est relu dès que tu l'enregistres. Si le fichier n'est pas du
-JSON valide, Filon le dit dans le tchat et garde les réglages précédents.
+`config/filon.json` est créé au premier lancement et réécrit par les commandes et l'écran de
+réglages. Tu peux aussi le modifier pendant que le jeu tourne : il est relu dès que tu l'enregistres.
+S'il n'est pas un JSON valide, Filon le dit dans le tchat et garde les réglages précédents.
 
 ```json
 {
   "maxBlocks": 64,
   "mode": "hold",
+  "shape": "vein",
+  "replant": true,
   "durabilityMargin": 2,
   "protectFloor": true,
   "requireCorrectTool": true,
@@ -109,6 +162,8 @@ JSON valide, Filon le dit dans le tchat et garde les réglages précédents.
   "oreVariants": true,
   "minFood": 0,
   "preview": true,
+  "highlight": true,
+  "color": "#4FD8FF",
   "listMode": "off",
   "blocks": []
 }
@@ -116,74 +171,87 @@ JSON valide, Filon le dit dans le tchat et garde les réglages précédents.
 
 | Clé | Valeurs | Sens |
 |---|---|---|
-| `maxBlocks` | 1 à 1024 | Taille maximale d'un filon, premier bloc compris |
-| `mode` | `hold`, `toggle` | Comment la touche arme le minage en filon |
-| `durabilityMargin` | 0 ou plus | Durabilité qui reste à l'outil quand le filon s'arrête |
+| `maxBlocks` | 1 à 1024 | Taille maximale d'un filon ou d'une forme, premier bloc compris |
+| `mode` | `hold`, `toggle` | Comment la touche arme le minage |
+| `shape` | `vein`, `tunnel`, `corridor`, `stairs_down`, `stairs_up`, `square`, `tree` | Ce que mine un coup |
+| `replant` | `true`, `false` | Replanter après une récolte |
+| `durabilityMargin` | 0 ou plus | Durabilité laissée à l'outil quand le filon s'arrête |
 | `protectFloor` | `true`, `false` | Ne jamais casser le bloc sous tes pieds |
-| `requireCorrectTool` | `true`, `false` | Pas de filon si le bloc ne tomberait pas |
+| `requireCorrectTool` | `true`, `false` | Pas de filon (ni de bloc d'une forme) si le bloc ne tomberait pas |
 | `diagonals` | `true`, `false` | 26 voisins (faces, arêtes, coins) ou les 6 faces |
-| `oreVariants` | `true`, `false` | Minerai et minerai deepslate dans le même filon |
-| `minFood` | 0 à 20 | Niveau de faim auquel le filon s'arrête (0 = jamais) |
-| `preview` | `true`, `false` | Taille du filon dans la barre d'action quand la touche est armée |
+| `oreVariants` | `true`, `false` | Minerai et minerai deepslate forment le même filon |
+| `minFood` | 0 à 20 | Niveau de faim où le filon s'arrête (0 = jamais) |
+| `preview` | `true`, `false` | Taille du filon dans la barre d'action, touche armée |
+| `highlight` | `true`, `false` | Contour dans le monde |
+| `color` | `#RRVVBB` | Couleur du contour (le bloc en cours est toujours ambre) |
 | `listMode` | `off`, `allow`, `deny` | Rôle de `blocks` |
 | `blocks` | identifiants et tags | `"minecraft:stone"`, `"#minecraft:logs"`… |
 
-Un fichier écrit par Filon 1.0 (`maxBlocs`, `margeDurabilite`, `protegerSol`) est toujours lu, puis
-converti aux nouveaux noms.
+Un fichier écrit par Filon 1.0 (`maxBlocs`, `margeDurabilite`, `protegerSol`) est encore lu et passe
+aux nouveaux noms.
 
 ## Compatibilité
 
-| Minecraft | Compilé avec Fabric API | Tests unitaires | Test en jeu |
-|---|---|---|---|
-| 26.4 | 0.169.3+26.4 | 36 réussis | 5 scènes réussies |
-| 26.3 | 0.169.0+26.3 | 36 réussis | 5 scènes réussies |
-| 26.2 | 0.161.1+26.2 | 36 réussis | 5 scènes réussies |
-| 26.1.2 | 0.155.4+26.1.2 | 36 réussis | 5 scènes réussies |
+| Minecraft | Fabric API | Tests unitaires | En jeu, serveur vanilla | En jeu, Paper | Écran de réglages |
+|---|---|---|---|---|---|
+%COMPAT%
 
-- **Client seulement.** Vérifié par le test en jeu contre un serveur dédié vanilla sans le mod : le
-  serveur ne voit que des paquets de minage ordinaires.
-- La seule dépendance est Fabric API. C'est un mod Fabric classique : un jar dans `mods`.
-- Pas limité aux minerais : un filon, c'est « le même bloc, qui se touche » (bûches, gravier…). Les
-  minerais nommés `x_ore` / `deepslate_x_ore` sont regroupés comme ceux du jeu de base.
-- Une nouvelle version de Minecraft, c'est une fiche dans `versions/` et, quand le code du jeu a
+- **Côté client seulement.** Le serveur ne voit que des paquets de minage ordinaires ; les tests en jeu
+  le vérifient contre un serveur dédié vanilla sans le mod et contre Paper.
+- La seule dépendance obligatoire est Fabric API. Mod Menu et YetAnotherConfigLib sont facultatifs.
+- Pas que les minerais : un filon, c'est « le même bloc, qui se touche » (bûches, gravier…). Les
+  minerais nommés `x_ore` / `deepslate_x_ore` sont regroupés comme ceux du jeu, ceux des mods compris.
+- Une nouvelle version de Minecraft, c'est un fichier dans `versions/` et, quand le code du jeu a
   changé, une petite classe dans `src/compat/`.
 
 ## Est-ce autorisé ?
 
-Pour le serveur, Filon ressemble à un joueur qui mine bien : rien d'instantané, les paquets et les
-temps de cassage sont ceux du jeu. Certains serveurs interdisent quand même ce genre
-d'automatisation. Lis le règlement ou demande au staff avant de l'utiliser.
+Pour le serveur, Filon ressemble à un joueur qui mine bien : rien n'est instantané, les paquets et les
+temps de cassage sont ceux du jeu. Il envoie les paquets d'un clic gauche sur un bloc, et pour une
+récolte ceux d'un clic droit sur la terre labourée et du choix d'une case de la barre d'outils. La
+molette, le contour et les commandes ne quittent jamais ton ordinateur. La recherche ne lit que les
+blocs que ton client connaît déjà : sur un serveur avec un anti-xray, les minerais cachés ne sont pas
+envoyés au client, donc Filon ne les voit pas non plus.
+
+Certains serveurs interdisent quand même ce genre d'automatisation. Lis le règlement ou demande au
+staff avant de l'utiliser.
 
 ## Fonctionnement technique
 
-- Le filon est trouvé par un parcours en largeur depuis le bloc cassé (26 voisins, ou 6 sans les
-  diagonales), limité à `maxBlocks`. Pendant le minage, le bloc à portée le plus proche passe
-  toujours en premier.
+En bref :
+
+- Le filon ou la forme est planifié par `ShapePlanner`, de la géométrie pure nourrie par deux
+  prédicats (« même bloc », « minable »), donc testée sans monde.
 - Chaque bloc est cassé par les appels normaux du client (`startDestroyBlock` /
-  `continueDestroyBlock`), donc avec les paquets vanilla et le vrai temps de cassage. Filon n'envoie
-  jamais de paquet à lui.
-- Point clé : `Minecraft.continueAttack` appelle `stopDestroyBlock()` à chaque tick dès que le clic
-  gauche est relâché. Un mixin en tête de cette méthode donne la main à Filon pendant un filon.
-  C'est le seul mixin.
-- Les réglages sont de simples données (`FilonConfig`), remplacées d'un coup : un filon en cours
-  garde les réglages avec lesquels il a démarré.
-- Les quelques appels qui changent d'une version de Minecraft à l'autre sont dans
-  `src/compat/mc<version>/` (la 26.2 a déplacé l'écran ouvert vers `mc.gui.screen()` ; la 26.3 a
-  remplacé le mouvement du bras et ajouté `ServerboundPunchPacket`). Tout le reste est commun.
+  `continueDestroyBlock`) : paquets du jeu et vrai temps de cassage. Filon ne fabrique jamais de paquet.
+- `Minecraft.continueAttack` appelle `stopDestroyBlock()` à chaque tick dès que le clic gauche est
+  relâché. Un mixin en tête de cette méthode passe la main à Filon pendant un filon. Un second mixin
+  prend la molette quand la touche Filon est tenue.
+- Le contour passe par les « gizmos » du jeu, le même appel sur toutes les versions ; seuls les plis
+  du volume sont tracés, pas le quadrillage de chaque bloc.
+- Les quelques appels qui changent d'une version de Minecraft à l'autre sont dans `src/compat/mc<version>/`.
+
+**La version longue, avec schémas (en anglais) : [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).**
 
 ```
 src/main/java/fr/piwi/filon/
-  FilonClient.java     point d'entrée : touche, événement de cassage, aperçu, surveillance du fichier
-  VeinSession.java     un filon en cours, tick par tick
-  VeinSearch.java      parcours en largeur, sans le monde de Minecraft (testé à part)
-  VeinFinder.java      applique les réglages au monde
-  BlockFilter.java     la liste d'autorisation ou d'exclusion (identifiants et tags)
-  FilonCommands.java   /filon
-  FilonConfig.java     les réglages · ConfigStore.java : le fichier, rechargement à chaud
-  mixin/MinecraftMixin.java
-src/compat/mc<version>/   ce qui change d'une version de Minecraft à l'autre
-src/test/                 tests unitaires · src/gametest/ : le test en jeu
-versions/<mc>.properties  une fiche par version de Minecraft prise en charge
+  FilonClient.java       point d'entrée : touche, événements, aperçu, molette, surveillance du fichier
+  VeinSession.java       un filon, une forme ou une récolte en cours, tick par tick
+  ShapePlanner.java      les formes, en géométrie pure (testée)
+  MiningShape.java       la liste des formes
+  VeinSearch.java        parcours en largeur, sans monde Minecraft (testé)
+  VeinFinder.java        applique les réglages et les règles de sécurité au monde
+  VeinOutline.java       le contour d'un groupe de blocs (testé)
+  VeinHighlight.java     le dessine avec les gizmos du jeu
+  BlockFilter.java       la liste autoriser / interdire (identifiants et tags)
+  FilonCommands.java     /filon
+  FilonConfig.java       les réglages · ConfigStore.java : le fichier, le rechargement à chaud
+  mixin/                 continueAttack et la molette
+  screen/                l'écran de réglages facultatif (YACL) et son entrée Mod Menu
+src/compat/mc<version>/  ce qui change d'une version de Minecraft à l'autre
+src/test/                tests unitaires et aléatoires · src/jmh/ : mesures de vitesse
+src/gametest/            les tests en jeu (serveur dédié, Paper)
+versions/<mc>.properties une fiche par version de Minecraft prise en charge
 ```
 
 ## Compiler
@@ -201,28 +269,56 @@ Les jars sont écrits dans `build/libs/filon-<version>+mc<minecraft>.jar`.
 ## Tests
 
 ```sh
-./gradlew test                          # tests unitaires : recherche, réglages, rechargement, règles de blocs
-./gradlew runClientGameTest -Pmc=26.4   # test en jeu
+./gradlew test                                  # tests unitaires et aléatoires
+./gradlew runClientGameTest -Pmc=26.4           # test en jeu contre un serveur dédié
+./gradlew runClientGameTest -Pmc=26.4 -PwithScreens   # … avec l'écran de réglages
+scripts/ingame.sh 26.1.2 26.4                   # pareil dans un sway sans écran, aucune fenêtre sur ton bureau
+scripts/paper.sh 26.4                           # le test en jeu contre un vrai serveur Paper
+./gradlew test runClientGameTest jacocoAllReport   # couverture des deux, fusionnée
+./gradlew jmh                                   # mesures de vitesse
 ```
 
-Le test en jeu lance un vrai client Minecraft, le connecte à un serveur dédié **sans le mod**, joue
-cinq scènes avec un clavier et une souris simulés, et vérifie **côté serveur** ce qui a été cassé :
+**Tests unitaires et aléatoires** (%UNIT% tests). La recherche, les formes, le contour, le fichier
+de réglages, les règles de blocs, les commandes et les quatre fichiers de traduction. En plus
+d'exemples calculés à la main, **%RANDOM% mondes tirés au hasard** (graine fixe) vérifient des
+propriétés contre des versions naïves indépendantes (le contour contre un balayage de chaque segment
+de la grille, la recherche contre un calcul de distances par point fixe). Un cas qui échoue est réduit
+bloc par bloc jusqu'au plus petit contre-exemple avant d'être affiché.
 
-1. mode maintenu : les blocs à portée sont minés ; les blocs hors de portée, un charbon voisin et
-   un minerai isolé restent ; le temps de cassage est le temps normal ;
-2. commandes `/filon`, mode bascule, un bloc exclu par son identifiant et un autre par un tag ;
+**Test en jeu.** Un vrai client Minecraft se connecte à un serveur dédié **sans le mod** et joue ces
+scènes avec touches, souris et molette simulées. Chaque vérification est faite **sur le serveur** :
+
+1. mode maintenu : les blocs à portée sont minés, ceux hors de portée, un charbon voisin et un
+   minerai isolé restent, et le temps de cassage est le normal ;
+2. commandes `/filon`, mode bascule, un bloc exclu par identifiant et un par tag ;
 3. pas de filon sans l'outil adapté, puis un filon à la main une fois le réglage coupé ;
-4. `config/filon.json` modifié en cours de partie est relu et limite le filon ;
-5. un filon en diagonale avec un minerai deepslate dans un mur de pierre (c'est aussi lui qui prend
-   les captures ci-dessus).
+4. `config/filon.json` modifié en jeu est relu et limite le filon ;
+5. un filon en diagonale avec un minerai deepslate dans un mur de pierre (il enregistre aussi
+   l'animation ci-dessus) ;
+6. le contour est vérifié **sur les pixels d'une capture**, allumé puis éteint ;
+7. la molette passe au tunnel sans changer de case ; le tunnel 3 × 3 est creusé, un coffre sur son
+   chemin et les parois restent ;
+8. mode arbre : les bûches au-dessus de la coupe tombent, la souche et les feuilles restent ;
+9. récolte : 14 plantes mûres cueillies et replantées, la jeune pousse reste, la houe revient en main.
 
-Il ouvre une fenêtre de jeu pendant environ une minute et demie. Pour ne pas la voir sur ton
-bureau, lance-le dans un compositeur Wayland sans écran, comme le fait
-[`ingame.yml`](.github/workflows/ingame.yml).
+Avec `-PwithScreens` (Mod Menu et YetAnotherConfigLib chargés), une dixième scène ouvre l'écran de
+réglages par `/filon config` et depuis Mod Menu.
 
-Sur GitHub Actions, chaque push compile et teste chaque version prise en charge. Un tag `v*` joue
-en plus le test en jeu sur chaque version (rendu logiciel, sans carte graphique), et ne publie les
-jars dans une release qu'ensuite.
+**Contre Paper.** `scripts/paper.sh` télécharge Paper (somme de contrôle vérifiée), le lance, et joue
+un filon, un tunnel et une récolte contre lui. Le test pilote Paper par RCON et lui demande, bloc par
+bloc, ce que contient chaque position (`execute if block …`). Paper vérifie de son côté la distance et
+le temps de cassage de chaque bloc ; il n'en a refusé aucun.
+
+**Couverture** : %COVERAGE% (tests unitaires et test en jeu fusionnés : JaCoCo tourne aussi dans le jeu).
+
+**Vitesse** (JMH, un cœur, %CPU%) :
+
+%BENCH%
+
+Sur GitHub Actions, chaque push compile et teste chaque version prise en charge. Avant chaque release,
+le test en jeu tourne sur chaque version contre le serveur vanilla, contre Paper et avec l'écran de
+réglages (dans un compositeur Wayland sans écran, rendu logiciel) ; les jars ne sont publiés que si
+tout passe.
 
 ## Licence
 

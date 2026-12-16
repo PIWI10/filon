@@ -1,6 +1,7 @@
 plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 	id 'jacoco'
+	id 'me.champeau.jmh' version '0.7.4'
 }
 
 // Version de Minecraft visée : ./gradlew build -Pmc=26.3 (défaut : minecraft_version de gradle.properties).
@@ -163,4 +164,17 @@ tasks.register('jacocoAllReport', JacocoReport) {
 		summary.get().asFile.text = text + '\n'
 		logger.lifecycle("Coverage (unit + in-game): ${text}")
 	}
+}
+
+// Mesures de vitesse (JMH) de la recherche, du contour et des formes : ./gradlew jmh
+// → build/results/jmh/results.txt. Hors du build normal.
+jmh {
+	warmupIterations = 3
+	iterations = 5
+	fork = 1
+	timeUnit = 'us'
+	benchmarkMode = ['avgt']
+	resultFormat = 'JSON'
+	jvmArgs = ['-Xmx1G']
+	zip64 = true
 }

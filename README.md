@@ -39,13 +39,27 @@
 Filon is a vein miner for Minecraft (Fabric) that lives **entirely on the client**. FTB Ultimine and
 its cousins ask the server to break the whole vein at once, so the server needs the mod too. Filon
 breaks the blocks **one by one, at normal speed**, with exactly the packets you would send by mining
-them yourself. It works on a vanilla server that has no mod at all.
+them yourself. It works on a vanilla server that has no mod at all, and a real Paper server accepts
+every block of it (that is tested, see [Tests](#tests)).
 
-| 1. Aim: the action bar gives the size of the vein | 2. Break one block: the rest follows, block by block | 3. Done: 7 diamonds for one click |
-|---|---|---|
-| ![Preview of a 7-block diamond vein](docs/screenshots/preview.png) | ![The vein being mined](docs/screenshots/mining.png) | ![The vein is mined](docs/screenshots/done.png) |
+<p align="center">
+  <img src="docs/demo.gif" width="720" alt="Aim at a diamond vein: it is outlined in blue; break one block: the rest is mined block by block, the block being broken in amber">
+</p>
 
-<sub>The three captures come from the automated in-game test: a real client mining on a dedicated server that does not have the mod.</sub>
+<sub>A real game capture, recorded by the automated in-game test: a client with Filon mining against a dedicated server that does not have the mod.</sub>
+
+## What it does
+
+- **Vein mining**: hold the key, break one block, the rest of the vein follows, nearest first.
+- **Shapes**: scroll with the key held to switch to a 3 × 3 tunnel, a 1 × 2 corridor, stairs going
+  down or up, a 3 × 3 square, or a tree. A tunnel goes around chests instead of breaking them.
+- **Harvest**: right-click a ripe crop with the key held: the ripe field is picked and replanted with
+  the seeds in your hotbar.
+- **Outline**: the vein you aim at is outlined in the world before you break it, then the blocks
+  left while it is being mined. Hidden blocks stay hidden.
+- **Settings**: `/filon` in game, a settings screen (with Mod Menu and YetAnotherConfigLib), or
+  `config/filon.json`, reloaded as soon as you save it.
+- English, French, German and Spanish.
 
 ## Install
 
@@ -54,6 +68,8 @@ them yourself. It works on a vanilla server that has no mod at all.
 2. Put [Fabric API](https://modrinth.com/mod/fabric-api) for that version in your `mods` folder.
 3. Download the Filon jar for your version from the
    [latest release](https://github.com/PIWI10/filon/releases/latest) and put it in `mods` too.
+4. Optional, for the settings screen: [Mod Menu](https://modrinth.com/mod/modmenu) and
+   [YetAnotherConfigLib](https://modrinth.com/mod/yacl). Everything also works without them.
 
 | Minecraft | Jar to download |
 |---|---|
@@ -66,23 +82,51 @@ Nothing to install on the server. Filon needs Java 25, the version Minecraft 26 
 
 ## How to use
 
+### Veins
+
 1. Hold **`** (the key under Esc; it is **²** on a French keyboard, the same key as FTB Ultimine).
 2. Break a block as usual (left click).
 3. The rest of the vein (identical blocks that touch, corners included) is mined on its own, nearest
    block first. You can let go of both keys.
 
-- While the key is held, the action bar shows how many blocks the vein you are aiming at contains.
+- While the key is held, the vein you aim at is outlined and the action bar gives its size.
 - An ore and its deepslate version count as one vein.
 - Only blocks within arm's reach (4.5 blocks) are mined. Walk closer and the vein carries on. After
   3 s with nothing in reach, it ends.
 - **To stop**: left-click again, or press the Filon key again.
-- The vein also stops when you switch tools or when the tool has only 2 durability left.
-- It pauses while a menu is open or while you eat.
+- It also stops when you switch tools, when the tool has only 2 durability left, or when you get too
+  hungry (if you set a limit). It pauses while a menu is open or while you eat.
 - It never breaks the block you are standing on.
 - No vein starts when the tool in your hand would not make the block drop (an ore mined by hand,
   for instance), so nothing is wasted.
 - Rather press once than hold? `/filon mode toggle` turns the key into an on/off switch.
 - The key is changed in Options → Controls → Key Binds → Filon.
+
+### Shapes
+
+Hold the Filon key and **scroll**: the shape changes (the hotbar does not), and the action bar says
+which one. `/filon shape <name>` does the same.
+
+| Shape | What one break mines |
+|---|---|
+| `vein` | the identical blocks that touch (default) |
+| `tunnel` | 3 × 3, going into the face you hit (down if you hit the top) |
+| `corridor` | 1 wide × 2 high, at your height |
+| `stairs_down` / `stairs_up` | a staircase one block wide, three blocks high, in the direction you look |
+| `square` | one 3 × 3 layer |
+| `tree` | the logs of the same kind, at the height of the cut or above, up to 6 blocks from it: the stump and a log house next to it stay |
+
+Shapes never break air, liquids, unbreakable blocks, or blocks that hold something (chests,
+furnaces, signs…). The block list and the correct-tool rule apply to them too. The tree is felled
+as far as your reach goes: a very tall trunk needs a second cut higher up.
+
+### Harvest
+
+Hold the Filon key and **right-click a ripe crop** (wheat, carrots, potatoes, beetroots, nether wart…).
+The ripe crops of the same kind around it are picked one by one (about five a second, picking and
+replanting take turns), and each one is replanted with
+a seed from your off hand, your main hand or your hotbar (the slot comes back afterwards). Young
+crops are left to grow. `/filon replant off` picks without replanting.
 
 ## Commands
 
@@ -93,13 +137,18 @@ and nothing is sent to it.
 |---|---|
 | `/filon` | Show the current settings |
 | `/filon help` | List the commands |
-| `/filon max <1-1024>` | Biggest vein, first block included (default 64) |
+| `/filon config` | Open the settings screen (needs YetAnotherConfigLib) |
+| `/filon shape <shape>` | `vein`, `tunnel`, `corridor`, `stairs_down`, `stairs_up`, `square`, `tree` |
+| `/filon max <1-1024>` | Biggest vein or shape, first block included (default 64) |
 | `/filon mode hold\|toggle` | Hold the key, or press once to turn on and once to turn off |
 | `/filon tool on\|off` | Only start with a tool that makes the block drop (default on) |
 | `/filon diagonals on\|off` | Follow edges and corners, or faces only (default on) |
 | `/filon floor on\|off` | Never break the block you stand on (default on) |
 | `/filon variants on\|off` | An ore and its deepslate version are one vein (default on) |
 | `/filon preview on\|off` | Show the size of the vein you aim at (default on) |
+| `/filon highlight on\|off` | Outline the vein in the world (default on) |
+| `/filon color <#RRGGBB>` | Colour of the outline (default `#4FD8FF`) |
+| `/filon replant on\|off` | Replant after a harvest (default on) |
 | `/filon margin <n>` | Stop when the tool has this much durability left (default 2, 0 = until it breaks) |
 | `/filon food <0-20>` | Stop when the hunger bar drops to this value (default 0 = never) |
 | `/filon list off\|allow\|deny` | Ignore the block list, mine only its blocks, or never mine its blocks |
@@ -121,14 +170,16 @@ Two examples:
 
 ## Settings
 
-`config/filon.json` is created on first launch and rewritten by the commands. You can also edit it
-while the game runs: it is read again as soon as you save it. If the file is not valid JSON, Filon
-says so in the chat and keeps the previous settings.
+`config/filon.json` is created on first launch and rewritten by the commands and the settings
+screen. You can also edit it while the game runs: it is read again as soon as you save it. If the
+file is not valid JSON, Filon says so in the chat and keeps the previous settings.
 
 ```json
 {
   "maxBlocks": 64,
   "mode": "hold",
+  "shape": "vein",
+  "replant": true,
   "durabilityMargin": 2,
   "protectFloor": true,
   "requireCorrectTool": true,
@@ -136,6 +187,8 @@ says so in the chat and keeps the previous settings.
   "oreVariants": true,
   "minFood": 0,
   "preview": true,
+  "highlight": true,
+  "color": "#4FD8FF",
   "listMode": "off",
   "blocks": []
 }
@@ -143,15 +196,19 @@ says so in the chat and keeps the previous settings.
 
 | Key | Values | Meaning |
 |---|---|---|
-| `maxBlocks` | 1 to 1024 | Biggest vein, first block included |
+| `maxBlocks` | 1 to 1024 | Biggest vein or shape, first block included |
 | `mode` | `hold`, `toggle` | How the key arms vein mining |
+| `shape` | `vein`, `tunnel`, `corridor`, `stairs_down`, `stairs_up`, `square`, `tree` | What one break mines |
+| `replant` | `true`, `false` | Replant after a harvest |
 | `durabilityMargin` | 0 or more | Durability left on the tool when the vein stops |
 | `protectFloor` | `true`, `false` | Never break the block under your feet |
-| `requireCorrectTool` | `true`, `false` | No vein when the block would not drop |
+| `requireCorrectTool` | `true`, `false` | No vein (and no block of a shape) when the block would not drop |
 | `diagonals` | `true`, `false` | 26 neighbours (faces, edges, corners) or the 6 faces |
 | `oreVariants` | `true`, `false` | Ore and deepslate ore are the same vein |
 | `minFood` | 0 to 20 | Hunger level at which the vein stops (0 = never) |
 | `preview` | `true`, `false` | Vein size in the action bar while the key is armed |
+| `highlight` | `true`, `false` | Outline in the world |
+| `color` | `#RRGGBB` | Colour of the outline (the block being broken is always amber) |
 | `listMode` | `off`, `allow`, `deny` | Role of `blocks` |
 | `blocks` | ids and tags | `"minecraft:stone"`, `"#minecraft:logs"`… |
 
@@ -160,56 +217,66 @@ converted to the new names.
 
 ## Compatibility
 
-| Minecraft | Built against Fabric API | Unit tests | In-game test |
-|---|---|---|---|
-| 26.4 | 0.169.3+26.4 | 36 pass | 5 scenes pass |
-| 26.3 | 0.169.0+26.3 | 36 pass | 5 scenes pass |
-| 26.2 | 0.161.1+26.2 | 36 pass | 5 scenes pass |
-| 26.1.2 | 0.155.4+26.1.2 | 36 pass | 5 scenes pass |
+| Minecraft | Fabric API | Unit tests | In-game, vanilla server | In-game, Paper | Settings screen |
+|---|---|---|---|---|---|
+%COMPAT%
 
-- **Client only.** Checked by the in-game test against a vanilla dedicated server without the mod:
-  the server only sees ordinary mining packets.
-- The only dependency is Fabric API. It is a regular Fabric mod: one jar in `mods`.
+- **Client only.** The server only sees ordinary mining packets; the in-game tests check it against a
+  vanilla dedicated server without the mod and against Paper.
+- The only required dependency is Fabric API. Mod Menu and YetAnotherConfigLib are optional.
 - Not limited to ores: a vein is "the same block, touching" (logs, gravel…). Ores named
-  `x_ore` / `deepslate_x_ore` are grouped like the vanilla ones.
+  `x_ore` / `deepslate_x_ore` are grouped like the vanilla ones, modded ones included.
 - A new Minecraft version is one file in `versions/` and, when the game's code changed, one small
   class in `src/compat/`.
 
 ## Is it allowed?
 
 To the server, Filon looks like a player who mines well: nothing is instant, the packets and the
-break times are the vanilla ones. Some servers forbid this kind of automation all the same. Read the
-rules or ask the staff before using it there.
+break times are the vanilla ones. It sends the packets of left-clicking a block, and for a harvest
+those of right-clicking the farmland and of choosing a hotbar slot. The wheel, the outline and the
+commands never leave your computer. The search only reads blocks your client already knows: on
+servers with anti-xray, hidden ores are not sent to the client, so Filon cannot see them either.
+
+Some servers forbid this kind of automation all the same. Read the rules or ask the staff before
+using it there.
 
 ## How it works
 
-- The vein is found by a breadth-first search from the block you broke (26 neighbours, or 6 without
-  diagonals), capped at `maxBlocks`. During mining, the nearest reachable block is always next.
+The short version:
+
+- The vein or shape is planned by `ShapePlanner`, pure geometry fed by two predicates ("same block",
+  "can be mined"), so it is tested without a world.
 - Each block is broken through the client's normal calls (`startDestroyBlock` /
-  `continueDestroyBlock`), hence the vanilla packets and the real break time. Filon never sends a
+  `continueDestroyBlock`), hence the vanilla packets and the real break time. Filon never builds a
   packet of its own.
-- The key point: `Minecraft.continueAttack` calls `stopDestroyBlock()` every tick as soon as the
-  left button is up. A mixin at the head of that method hands control to Filon while a vein is
-  being mined. It is the only mixin.
-- The settings are plain data (`FilonConfig`), swapped atomically: a vein that is being mined keeps
-  the settings it started with.
-- The few calls that differ between Minecraft versions sit in `src/compat/mc<version>/`
-  (26.2 moved the open screen to `mc.gui.screen()`; 26.3 replaced the arm swing and added
-  `ServerboundPunchPacket`). Everything else is shared.
+- `Minecraft.continueAttack` calls `stopDestroyBlock()` every tick as soon as the left button is up.
+  A mixin at the head of that method hands control to Filon while a vein is being mined. A second
+  mixin takes the mouse wheel while the Filon key is held.
+- The outline is drawn with the game's own "gizmos", the same call on every version; only the creases
+  of the volume are drawn, not the grid of every block.
+- The few calls that differ between Minecraft versions sit in `src/compat/mc<version>/`.
+
+**The long version, with diagrams: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).**
 
 ```
 src/main/java/fr/piwi/filon/
-  FilonClient.java     entry point: key, block-break event, preview, config watcher
-  VeinSession.java     one vein being mined, tick by tick
-  VeinSearch.java      breadth-first search, no Minecraft world needed (unit-tested)
-  VeinFinder.java      applies the settings to the world
-  BlockFilter.java     the allow / deny list (ids and tags)
-  FilonCommands.java   /filon
-  FilonConfig.java     the settings · ConfigStore.java: the file, hot reload
-  mixin/MinecraftMixin.java
-src/compat/mc<version>/   what changes from one Minecraft version to the next
-src/test/                 unit tests · src/gametest/: the in-game test
-versions/<mc>.properties  one file per supported Minecraft version
+  FilonClient.java       entry point: key, events, preview, wheel, config watcher
+  VeinSession.java       one vein, shape or harvest being mined, tick by tick
+  ShapePlanner.java      the shapes, as pure geometry (unit-tested)
+  MiningShape.java       the list of shapes
+  VeinSearch.java        breadth-first search, no Minecraft world needed (unit-tested)
+  VeinFinder.java        applies the settings and the safety rules to the world
+  VeinOutline.java       the outline of a group of blocks (unit-tested)
+  VeinHighlight.java     draws it with the game's gizmos
+  BlockFilter.java       the allow / deny list (ids and tags)
+  FilonCommands.java     /filon
+  FilonConfig.java       the settings · ConfigStore.java: the file, hot reload
+  mixin/                 continueAttack and the mouse wheel
+  screen/                the optional settings screen (YACL) and its Mod Menu entry
+src/compat/mc<version>/  what changes from one Minecraft version to the next
+src/test/                unit and randomised tests · src/jmh/: benchmarks
+src/gametest/            the in-game tests (dedicated server, Paper)
+versions/<mc>.properties one file per supported Minecraft version
 ```
 
 ## Build from source
@@ -227,27 +294,55 @@ The jars are written to `build/libs/filon-<version>+mc<minecraft>.jar`.
 ## Tests
 
 ```sh
-./gradlew test                          # unit tests: search, config, hot reload, block rules
-./gradlew runClientGameTest -Pmc=26.4   # in-game test
+./gradlew test                                  # unit and randomised tests
+./gradlew runClientGameTest -Pmc=26.4           # in-game test against a dedicated server
+./gradlew runClientGameTest -Pmc=26.4 -PwithScreens   # … with the settings screen
+scripts/ingame.sh 26.1.2 26.4                   # the same in a headless sway, no window on your desktop
+scripts/paper.sh 26.4                           # the in-game test against a real Paper server
+./gradlew test runClientGameTest jacocoAllReport   # coverage of both, merged
+./gradlew jmh                                   # benchmarks
 ```
 
-The in-game test starts a real Minecraft client, connects it to a dedicated server **without the
-mod**, plays five scenes with simulated keys and mouse, and checks **on the server** what was
-broken:
+**Unit and randomised tests** (%UNIT% tests). The search, the shapes, the outline, the settings
+file, the block rules, the commands and the four translation files. On top of examples worked out by
+hand, **%RANDOM% random worlds** from a fixed seed check properties against independent naive
+versions (the outline against a brute-force scan of every grid segment, the search against a
+fixed-point distance computation). A failing case is shrunk block by block to the smallest
+counter-example before it is reported.
+
+**In-game test.** A real Minecraft client connects to a dedicated server **without the mod** and
+plays these scenes with simulated keys, mouse and wheel. Every check is made **on the server**:
 
 1. hold mode: blocks in reach are mined, blocks out of reach, a neighbouring coal ore and a lone ore
    are left, and the break time is the normal one;
 2. `/filon` commands, toggle mode, a block excluded by id and a block excluded by tag;
 3. no vein without the correct tool, then a vein by hand once the setting is off;
 4. `config/filon.json` edited while playing is reloaded and limits the vein;
-5. a diagonal vein with a deepslate ore inside a stone wall (it also takes the screenshots above).
+5. a diagonal vein with a deepslate ore inside a stone wall (it also records the animation above);
+6. the outline is checked **on the pixels of a screenshot**, on then off;
+7. the wheel switches to the tunnel without changing the hotbar slot; the 3 × 3 tunnel is dug, a
+   chest in its way and the walls around are left;
+8. tree mode: the logs above the cut fall, the stump and the leaves stay;
+9. harvest: 14 ripe crops are picked and replanted, the young one is left, the hoe comes back.
 
-It opens a game window for about a minute and a half. To keep it off your desktop, run it inside a
-headless Wayland compositor, the way [`ingame.yml`](.github/workflows/ingame.yml) does.
+With `-PwithScreens` (Mod Menu and YetAnotherConfigLib loaded), a tenth scene opens the settings
+screen with `/filon config` and from Mod Menu.
 
-On GitHub Actions, every push builds and unit-tests each supported version. Pushing a `v*` tag plays
-the in-game test on each version too (in software rendering, no GPU), and only then publishes the
-jars as a release.
+**Against Paper.** `scripts/paper.sh` downloads Paper (checksum checked), starts it, and plays a
+vein, a tunnel and a harvest against it. The test drives Paper over RCON and asks it, block by
+block, what each position holds (`execute if block …`). Paper checks the distance and the break
+time of every block on its side; it refused none.
+
+**Coverage**: %COVERAGE% (unit tests and in-game test merged: JaCoCo also runs inside the game).
+
+**Speed** (JMH, one core, %CPU%):
+
+%BENCH%
+
+On GitHub Actions, every push builds and unit-tests each supported version. The in-game test runs
+on each version against the vanilla server, against Paper and with the settings screen (in a
+headless Wayland compositor, software rendering) before every release; the jars are published only
+if all of them pass.
 
 ## License
 

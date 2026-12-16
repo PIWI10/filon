@@ -41,7 +41,15 @@ jobs:
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
       - name: Build and unit tests
-        run: ./gradlew build -Pmc=${{ matrix.mc }} --console=plain
+        run: ./gradlew build jacocoAllReport -Pmc=${{ matrix.mc }} --console=plain
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Minecraft ${{ matrix.mc }}"
+            for f in build/test-results/test/*.xml; do grep -o 'tests="[0-9]*"' "$f" | head -1; done | grep -o '[0-9]*' | paste -sd+ | bc | sed 's/^/- unit tests: /'
+            if [ -f build/reports/jacoco/all/summary.txt ]; then echo "- coverage (unit tests only): $(cat build/reports/jacoco/all/summary.txt)"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: filon-mc${{ matrix.mc }}

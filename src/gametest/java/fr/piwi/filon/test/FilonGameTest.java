@@ -324,6 +324,8 @@ public class FilonGameTest implements FabricClientGameTest {
 		String opened = ctx.computeOnClient(mc -> Compat.screen(mc) == null ? "rien" : Compat.screen(mc).getClass().getName());
 		check(opened.contains("YACLScreen"), "/filon config devait ouvrir l'écran YACL, ouvert : " + opened);
 		ctx.waitTicks(10);
+		ctx.runOnClient(TestCompat::clearToasts);
+		ctx.waitTicks(1);
 		ctx.takeScreenshot(TestScreenshotOptions.of("ecran-reglages").disableCounterPrefix());
 		ctx.runOnClient(mc -> Compat.openScreen(mc, null));
 		ctx.waitTicks(2);

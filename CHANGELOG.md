@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0
+
+- **Outline in the world**: while the key is armed, the vein (or shape, or field) you aim at is outlined, then the blocks left while it is mined, the block being broken in amber. Only the creases of the volume are drawn, not the grid of every block; hidden blocks stay hidden (depth test). `/filon highlight on|off`, `/filon color <#RRGGBB>`.
+- **Shapes**: scroll with the Filon key held (the hotbar does not move) or `/filon shape`: 3 × 3 tunnel, 1 × 2 corridor, stairs down, stairs up, 3 × 3 square, tree. Shapes never break air, liquids, unbreakable blocks or blocks that hold something (a tunnel goes around a chest). Tree mode never goes below the cut nor further than 6 blocks from it.
+- **Harvest**: right-click a ripe crop with the key armed: the connected ripe crops are picked and replanted with seeds from your hands or hotbar (the slot comes back). Young crops are left. `/filon replant on|off`.
+- **Settings screen** with YetAnotherConfigLib, from Mod Menu or `/filon config`. Both are optional; everything still works with `/filon` alone.
+- **German and Spanish**, next to English and French.
+- A tunnel through different blocks is followed like a vein: each planned position remembers the block it expects.
+- Tests: randomised property tests with shrinking (outline, search, shapes) checked against naive implementations; four new in-game scenes (outline checked on the screenshot pixels, wheel + tunnel + chest, tree, harvest), a settings-screen scene, and the in-game test against a real **Paper** server, checked over RCON. Coverage of the unit tests and of the game's JVM, merged. JMH benchmarks.
+- `scripts/ingame.sh` and `scripts/paper.sh` play the in-game tests locally without a window; `scripts/demo-gif.sh` builds the README animation from the test's frames.
+
 ## 1.1.0
 
 - **Minecraft 26.2 and 26.4** are now supported, next to 26.1.2 and 26.3: one jar per version.

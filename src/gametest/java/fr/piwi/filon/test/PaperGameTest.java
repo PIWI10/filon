@@ -38,7 +38,9 @@ public class PaperGameTest implements FabricClientGameTest {
 		try (Rcon rcon = new Rcon(rconParts[0], Integer.parseInt(rconParts[1]), rconParts[2])) {
 			this.ctx = ctx;
 			this.rcon = rcon;
-			FilonClient.LOGGER.info("[paper] serveur : {}", rcon.command("version").lines().findFirst().orElse("?"));
+			FilonClient.LOGGER.info("[paper] serveur : {}", System.getenv().getOrDefault("FILON_PAPER_BUILD", "Paper"));
+			// Paper 26.3+ démarre avec la liste blanche activée par défaut.
+			rcon.command("whitelist off");
 			ctx.runOnClient(mc -> ConnectScreen.startConnecting(new TitleScreen(), mc, ServerAddress.parseString(address),
 					new ServerData("Paper", address, ServerData.Type.OTHER), false, null));
 			ctx.waitFor(mc -> mc.player != null && mc.level != null, 1200);

@@ -1,0 +1,210 @@
+# How Filon works
+
+Filon is a vein miner that runs **only in the client**. The server is a plain vanilla (or Paper)
+server that knows nothing about it. This page explains how that constraint shapes the design,
+and how the project checks that it holds on four Minecraft versions.
+
+- [The constraint](#the-constraint)
+- [The mining loop](#the-mining-loop)
+- [Shapes](#shapes)
+- [Harvest and replant](#harvest-and-replant)
+- [The outline](#the-outline)
+- [One code base, four Minecraft versions](#one-code-base-four-minecraft-versions)
+- [Settings](#settings)
+- [How it is tested](#how-it-is-tested)
+
+## The constraint
+
+Server-side vein miners (FTB Ultimine and the like) receive one "I broke this block" message and
+break the rest of the vein on the server, in the same tick. A client mod cannot do that: the
+server only accepts what a player could do.
+
+So Filon **plays the player's part**. Every block is broken through the client's own calls
+(`MultiPlayerGameMode.startDestroyBlock` / `continueDestroyBlock`), which send the vanilla
+packets and take the vanilla break time. Filon never builds a packet itself. The server sees a
+player who mines well, and checks every block as usual (distance, tool, break time). The
+[Paper test](#against-paper) shows that a strict server accepts all of it.
+
+## The mining loop
+
+```mermaid
+flowchart LR
+    A[Block broken<br/>key armed] --> B[Plan<br/>ShapePlanner]
+    B --> C[VeinSession<br/>position → expected block]
+    C --> D{every tick:<br/>continueAttack}
+    D -->|nearest block in reach| E[continueDestroyBlock<br/>vanilla packets + time]
+    E --> D
+    D -->|nothing in reach for 3 s,<br/>or all done| F[Done]
+    D -->|new click, key pressed again,<br/>tool changed, worn out, hungry| G[Stopped]
+```
+
+- **The hook.** `Minecraft.continueAttack` runs every tick and calls `stopDestroyBlock()` as soon
+  as the left button is up. A mixin at its head hands control to `VeinSession` while a vein is
+  running, so the mining goes on after the player lets go. When no vein runs, vanilla runs.
+- **Expected blocks.** The session stores, for each planned position, the block it expects to find
+  there. A position is done when its block is no longer that block (broken by Filon, by the player,
+  by anyone). This is what lets a tunnel through stone, dirt and gravel be followed like a vein of
+  one block, and what makes the session robust to the world changing under it.
+- **Nearest first, within reach.** Each tick the nearest planned block within the player's
+  interaction range is mined; the rest waits until the player walks closer. After 3 seconds with
+  nothing in reach, the session ends and reports what was left.
+- **Safety.** A block whose break takes far longer than it should (`3 × expected + 2 s`) is given up.
+  The block under the player's feet is skipped (`protectFloor`). The session pauses while a menu is
+  open or the player eats, and stops on a new click, a second press of the key, a tool change, a
+  nearly broken tool or an empty hunger bar.
+- **Snapshots.** The session keeps the settings it started with; a change during a vein applies to
+  the next one.
+
+## Shapes
+
+`ShapePlanner` is pure geometry. It takes the hit (block, face, player's facing, feet height, budget)
+and **two predicates**, and returns the positions in the order they should be mined:
+
+| Shape | Positions |
+|---|---|
+| `vein` | breadth-first search over "same block" (26 or 6 neighbours), ore and deepslate ore together |
+| `tunnel` | 3 × 3 layers going into the face that was hit, centre first |
+| `corridor` | 1 × 2 at the player's height, going in |
+| `stairs_down` / `stairs_up` | one block wide, three high, one block lower (higher) per step |
+| `square` | one 3 × 3 layer |
+| `tree` | the vein of logs, but never below the cut and never more than 6 blocks from it |
+
+The world only enters through the predicates: `sameKind(pos)` for the vein and the tree,
+`mineable(pos)` for the geometric shapes. `mineable` is where the safety rules live: never air,
+liquids, unbreakable blocks or **block entities** (a tunnel goes around a chest instead of breaking
+it), always the block list, and the correct-tool rule when it is on.
+
+Because the planner has no world, it is tested on plain sets of positions, including a randomised
+check of the rules every shape must follow (see [tests](#unit-and-randomised-tests)).
+
+## Harvest and replant
+
+A right-click on a ripe crop with the key armed starts a harvest. Fabric's `UseBlockCallback` sees
+the click (and lets vanilla continue: right-clicking a ripe crop does nothing in vanilla). The plan
+is the ripe crops of the same species connected to the clicked one, walking through unripe ones
+without touching them, within 8 blocks.
+
+The session then alternates two actions, one every 2 ticks:
+
+1. **Pick** the nearest ripe crop with `startDestroyBlock` (crops break at once, as on a click).
+2. **Replant** it with `useItemOn` on the farmland, the same right-click a player does. The seed is
+   `crop.asItem()` (wheat → wheat seeds, carrots → carrot…). It is taken from the off hand, the main
+   hand, or a hotbar slot that Filon selects; the original slot is restored when the harvest ends.
+
+## The outline
+
+While the key is armed, the vein (or shape, or field) under the crosshair is outlined in the world,
+and during mining the blocks left are outlined, the block being broken in amber.
+
+**Drawing.** Minecraft 26 has a "gizmo" system: lines and quads that the game draws itself, collected
+per tick or per frame. Filon adds its gizmos at the end of the client tick, which runs inside the
+per-tick collection. Same call on every supported version, and no mixin in the renderer. The depth
+test is kept: a block hidden behind others stays hidden, so the outline shows nothing the player
+cannot already see.
+
+**Geometry.** Drawing every block's 12 edges would give a grid. `VeinOutline` draws the outline of
+the *volume* instead. Each edge of the block grid is shared by four cells:
+
+```
+ one filled      three filled      two, diagonal     two, side by side    four
+  ┌──┬──┐         ┌──┬──┐          ┌──┬──┐           ┌──┬──┐              ┌──┬──┐
+  │██│  │         │██│██│          │██│  │           │██│██│              │██│██│
+  ├──●──┤         ├──●──┤          ├──●──┤           ├──●──┤              ├──●──┤
+  │  │  │         │██│  │          │  │██│           │  │  │              │██│██│
+  └──┴──┘         └──┴──┘          └──┴──┘           └──┴──┘              └──┴──┘
+   corner          inner corner     crease            flat: no edge        inside: no edge
+```
+
+An edge is drawn when its four cells make a crease: one or three filled, or two filled diagonally.
+Unit edges on the same grid line are then merged into long segments (a bar of 5 blocks is 12 lines,
+not 60). The faces that touch a block outside the volume get a translucent tint, pushed out by a few
+thousandths of a block so they do not fight with the block's texture.
+
+The outline is recomputed only when the set of blocks changes.
+
+## One code base, four Minecraft versions
+
+One jar per Minecraft version, from one code base:
+
+- `versions/<mc>.properties` gives the Fabric API version, and the optional YACL and Mod Menu
+  versions, for each Minecraft version. `./gradlew build -Pmc=26.3` picks one.
+- The few calls that differ live in `src/compat/mc<version>/` (one small `Compat` class), chosen by
+  the same file. Everything else is shared.
+
+| Difference | 26.1.2 | 26.2 | 26.3 / 26.4 |
+|---|---|---|---|
+| Open screen | `mc.screen`, `mc.setScreen` | `mc.gui.screen()`, `mc.gui.setScreen` | same as 26.2 |
+| Arm swing after a mining tick | `swing(hand)` + crack particles | same | `swing(hand, animation, false)` + `ServerboundPunchPacket` |
+| Swing after a right-click | `SwingSource.CLIENT` | same | `SwingSource.PREDICTED`, item's interact animation |
+| Toasts (test only) | `mc.getToastManager()` | `mc.gui.toastManager()` | same |
+
+Each of these was found by reading the game's own code (`javap` on the deobfuscated jars), so that
+Filon does exactly what vanilla does at that point on each version.
+
+## Settings
+
+`FilonConfig` is plain data, never modified once in use: every change (command, screen, file
+edited by hand) builds a copy and swaps it in. `config/filon.json` is written to a temporary file
+and moved into place, so it is never half written, and it is watched: saved by hand, it is read
+again within a second; if it is not valid JSON, the previous settings stay and the player is told why.
+Files from older versions (French keys of 1.0) are still read.
+
+The settings screen is built with YetAnotherConfigLib and reached from Mod Menu or `/filon config`.
+Both are optional (`suggests` in `fabric.mod.json`, `compileOnly` in the build): without them, the
+classes that use them are never loaded and everything stays reachable with `/filon`.
+
+## How it is tested
+
+### Unit and randomised tests
+
+`./gradlew test` runs the pure parts against Minecraft's real registries (loaded by
+`fabric-loader-junit`, no window):
+
+- the vein search, the shapes, the outline, the settings file, the block rules, the commands, the
+  translation files (same keys and placeholders in the four languages, every key used in the code
+  exists);
+- **randomised properties**: thousands of random shapes from a fixed seed (`RandomShapes`). Each
+  result is compared with an independent naive version (the outline against a brute-force scan of
+  every grid segment; the vein search against a fixed-point distance computation), plus invariants
+  (translation, truncation gives a prefix, faces count). When a property fails, the shape is shrunk
+  block by block to the smallest counter-example before it is reported.
+
+### In-game test
+
+`./gradlew runClientGameTest` starts a real client, connects it to a **dedicated server without
+the mod**, and plays scenes with simulated keys, mouse and wheel. Every check is made **on the
+server**: what was really broken, what was replanted.
+
+1. hold mode: reach, break time, neighbouring ore left alone;
+2. commands, toggle mode, block list by id and by tag;
+3. no vein without the correct tool;
+4. config file edited during play;
+5. a diagonal vein in a wall (also the README screenshots and animation);
+6. the outline, checked **on the screenshot pixels** (in magenta, on, then off);
+7. the wheel switches to the tunnel without changing the hotbar slot; the tunnel goes around a chest;
+8. tree mode keeps the stump and the leaves;
+9. harvest: the ripe field is picked and replanted, the young crop stays, the hoe comes back.
+
+With `-PwithScreens`, YACL and Mod Menu are loaded and a tenth scene opens the settings screen both
+ways. Without it, the same scene checks that `/filon config` says what is missing instead of failing.
+
+### Against Paper
+
+`scripts/paper.sh 26.4` downloads Paper (checksum checked), starts it in offline mode, and plays
+three scenes (vein, tunnel, harvest) against it. The test drives Paper over RCON, and asks it,
+block by block, whether each position holds what it should (`execute if block …`). Paper checks
+the distance and the break time of every block on its side; zero refusals means Filon behaves like
+a player.
+
+### Coverage and speed
+
+- JaCoCo runs in the unit tests **and in the game's JVM** during the in-game test; `jacocoAllReport`
+  merges both (most of `VeinSession` only runs in a real client).
+- `./gradlew jmh` measures the search, the outline and the tunnel plan from 64 to 1024 blocks.
+
+### CI
+
+GitHub Actions builds and unit-tests every version on each push. The in-game test (vanilla server,
+Paper, settings screen) runs on every version in a headless Wayland compositor with software
+rendering, by hand or before each release; a release is published only if every version passes.
+Locally, `scripts/ingame.sh` does the same in a headless sway, without a window on the desktop.

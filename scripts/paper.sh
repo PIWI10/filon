@@ -27,6 +27,8 @@ start() {
 	echo "eula=true" > "$dir/eula.txt"
 	cat > "$dir/server.properties" <<'PROPS'
 online-mode=false
+white-list=false
+enforce-whitelist=false
 server-ip=127.0.0.1
 server-port=25566
 enable-rcon=true
@@ -41,6 +43,7 @@ difficulty=peaceful
 view-distance=4
 simulation-distance=4
 PROPS
+	echo "$name" > "$dir/build.txt"
 	echo "==> Starting $name"
 	: > "$dir/server.log"
 	(cd "$dir" && exec java -Xmx2G -jar "$name" --nogui > server.log 2>&1) &
@@ -77,7 +80,8 @@ versions=("$@")
 status=0
 for mc in "${versions[@]}"; do
 	if start "$mc"; then
-		FILON_PAPER=127.0.0.1:25566 FILON_RCON=127.0.0.1:25575:filon-test scripts/ingame.sh "$mc" || status=1
+		FILON_PAPER=127.0.0.1:25566 FILON_RCON=127.0.0.1:25575:filon-test FILON_PAPER_BUILD=$(cat "build/paper/$mc/build.txt") \
+			scripts/ingame.sh "$mc" || status=1
 		mkdir -p "build/ingame/$mc"
 		cp "build/paper/$mc/server.log" "build/ingame/$mc/paper-server.log" 2>/dev/null
 	else
