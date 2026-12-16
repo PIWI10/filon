@@ -34,6 +34,15 @@ serveur Paper accepte chacun de ses blocs (c'est testé, voir [Tests](#tests)).
   `config/filon.json`, relu dès que tu l'enregistres.
 - En français, anglais, allemand et espagnol.
 
+
+| Tunnel 3 × 3 à moitié creusé : le reste est entouré, le bloc en cours en ambre | Arbre : les bûches au-dessus de la coupe, pas la souche |
+|---|---|
+| ![Un tunnel 3 × 3 en train d'être creusé](docs/screenshots/tunnel.png) | ![Le mode arbre entoure les bûches au-dessus de la coupe](docs/screenshots/tree.png) |
+| **Récolte : le champ mûr, autour de la jeune pousse** | **Écran de réglages (Mod Menu + YetAnotherConfigLib)** |
+| ![Aperçu d'une récolte de 14 plantes mûres](docs/screenshots/harvest.png) | ![L'écran de réglages](docs/screenshots/settings.png) |
+
+<sub>Toutes les captures viennent du test automatique en jeu.</sub>
+
 ## Installation
 
 1. Installe [Fabric Loader](https://fabricmc.net/use/installer/) 0.20.1 ou plus récent pour ta version
@@ -194,7 +203,10 @@ aux nouveaux noms.
 
 | Minecraft | Fabric API | Tests unitaires | En jeu, serveur vanilla | En jeu, Paper | Écran de réglages |
 |---|---|---|---|---|---|
-%COMPAT%
+| 26.4 | 0.169.3+26.4 | 64 réussis | 9 scènes réussies | 3 scènes, 0 bloc refusé | s'ouvre |
+| 26.3 | 0.169.0+26.3 | 64 réussis | 9 scènes réussies | 3 scènes, 0 bloc refusé | s'ouvre |
+| 26.2 | 0.161.1+26.2 | 64 réussis | 9 scènes réussies | 3 scènes, 0 bloc refusé | s'ouvre |
+| 26.1.2 | 0.155.4+26.1.2 | 64 réussis | 9 scènes réussies | 3 scènes, 0 bloc refusé | s'ouvre |
 
 - **Côté client seulement.** Le serveur ne voit que des paquets de minage ordinaires ; les tests en jeu
   le vérifient contre un serveur dédié vanilla sans le mod et contre Paper.
@@ -278,9 +290,9 @@ scripts/paper.sh 26.4                           # le test en jeu contre un vrai 
 ./gradlew jmh                                   # mesures de vitesse
 ```
 
-**Tests unitaires et aléatoires** (%UNIT% tests). La recherche, les formes, le contour, le fichier
+**Tests unitaires et aléatoires** (64 tests). La recherche, les formes, le contour, le fichier
 de réglages, les règles de blocs, les commandes et les quatre fichiers de traduction. En plus
-d'exemples calculés à la main, **%RANDOM% mondes tirés au hasard** (graine fixe) vérifient des
+d'exemples calculés à la main, **16 800 mondes tirés au hasard** (graine fixe) vérifient des
 propriétés contre des versions naïves indépendantes (le contour contre un balayage de chaque segment
 de la grille, la recherche contre un calcul de distances par point fixe). Un cas qui échoue est réduit
 bloc par bloc jusqu'au plus petit contre-exemple avant d'être affiché.
@@ -309,11 +321,20 @@ un filon, un tunnel et une récolte contre lui. Le test pilote Paper par RCON et
 bloc, ce que contient chaque position (`execute if block …`). Paper vérifie de son côté la distance et
 le temps de cassage de chaque bloc ; il n'en a refusé aucun.
 
-**Couverture** : %COVERAGE% (tests unitaires et test en jeu fusionnés : JaCoCo tourne aussi dans le jeu).
+**Couverture** : 87,6 % des lignes, 77,8 % des branches (tests unitaires et test en jeu fusionnés : JaCoCo tourne aussi dans le jeu).
 
-**Vitesse** (JMH, un cœur, %CPU%) :
+**Vitesse** (JMH, un seul fil, Intel Core Ultra 9 290HX) :
 
-%BENCH%
+| | 64 blocs | 256 blocs | 1024 blocs |
+|---|---|---|---|
+| Recherche du filon (en largeur) | 16 µs | 86 µs | 0,43 ms |
+| Contour du filon | 34 µs | 0,28 ms | 1,28 ms |
+| Plan d'un tunnel | 0,6 µs | 2,1 µs | 6,7 µs |
+
+Un tick de jeu dure 50 ms. Pendant que tu vises, la recherche est refaite quand le bloc visé change
+(et toutes les demi-secondes) ; le contour n'est reconstruit que quand les blocs changent. Coder les positions dans des `long` rangés dans des
+tables de primitives (fastutil, livré avec le jeu) a rendu le contour de 18 à 43 % plus rapide ; les
+tests aléatoires garantissent que le résultat n'a pas changé.
 
 Sur GitHub Actions, chaque push compile et teste chaque version prise en charge. Avant chaque release,
 le test en jeu tourne sur chaque version contre le serveur vanilla, contre Paper et avec l'écran de

@@ -170,7 +170,9 @@ tasks.register('jacocoAllReport', JacocoReport) {
 // → build/results/jmh/results.txt. Hors du build normal.
 jmh {
 	warmupIterations = 3
+	warmup = '1s'
 	iterations = 5
+	timeOnIteration = '1s'
 	fork = 1
 	timeUnit = 'us'
 	benchmarkMode = ['avgt']

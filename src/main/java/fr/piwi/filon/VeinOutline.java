@@ -3,14 +3,17 @@ package fr.piwi.filon;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Le contour d'un filon : les arêtes à tracer et les faces à teinter pour qu'un groupe de blocs se lise
@@ -60,34 +63,44 @@ public final class VeinOutline {
 	}
 
 	public static VeinOutline of(Collection<BlockPos> cells) {
-		Set<BlockPos> filled = new HashSet<>();
+		// Les positions sont codées dans un long (BlockPos.asLong) : pas d'objet par case visitée,
+		// des ensembles de primitives (fastutil, livré avec le jeu).
+		LongOpenHashSet filled = new LongOpenHashSet(cells.size() * 2);
 		for (BlockPos pos : cells) {
-			filled.add(pos.immutable());
+			filled.add(pos.asLong());
 		}
 
 		List<Face> faces = new ArrayList<>();
+		Direction[] sides = Direction.values();
+		Direction.Axis[] axes = Direction.Axis.values();
+		// Arêtes unitaires déjà examinées, une table par axe.
+		LongOpenHashSet[] seen = {new LongOpenHashSet(), new LongOpenHashSet(), new LongOpenHashSet()};
 		// Arêtes unitaires du contour, regroupées par droite de la grille.
-		Map<Line, List<Integer>> lines = new HashMap<>();
-		Set<Edge> seen = new HashSet<>();
-		for (BlockPos pos : filled) {
-			for (Direction side : Direction.values()) {
-				if (!filled.contains(pos.relative(side))) {
-					faces.add(new Face(pos, side));
+		Map<Line, IntArrayList> lines = new HashMap<>();
+		LongIterator iterator = filled.iterator();
+		while (iterator.hasNext()) {
+			long packed = iterator.nextLong();
+			int px = BlockPos.getX(packed);
+			int py = BlockPos.getY(packed);
+			int pz = BlockPos.getZ(packed);
+			for (Direction side : sides) {
+				if (!filled.contains(BlockPos.asLong(px + side.getStepX(), py + side.getStepY(), pz + side.getStepZ()))) {
+					faces.add(new Face(new BlockPos(px, py, pz), side));
 				}
 			}
 			// Les 12 arêtes du cube, chacune repérée par son extrémité la plus basse et son axe.
-			for (Direction.Axis axis : Direction.Axis.values()) {
+			for (Direction.Axis axis : axes) {
 				for (int a = 0; a <= 1; a++) {
 					for (int b = 0; b <= 1; b++) {
-						int x = pos.getX();
-						int y = pos.getY();
-						int z = pos.getZ();
+						int x = px;
+						int y = py;
+						int z = pz;
 						switch (axis) {
 							case X -> { y += a; z += b; }
 							case Y -> { x += a; z += b; }
 							case Z -> { x += a; y += b; }
 						}
-						if (!seen.add(new Edge(axis, x, y, z, 1)) || !crease(filled, axis, x, y, z)) {
+						if (!seen[axis.ordinal()].add(BlockPos.asLong(x, y, z)) || !crease(filled, axis, x, y, z)) {
 							continue;
 						}
 						Line line = switch (axis) {
@@ -95,7 +108,7 @@ public final class VeinOutline {
 							case Y -> new Line(axis, x, z);
 							case Z -> new Line(axis, x, y);
 						};
-						lines.computeIfAbsent(line, l -> new ArrayList<>()).add(switch (axis) {
+						lines.computeIfAbsent(line, l -> new IntArrayList()).add(switch (axis) {
 							case X -> x;
 							case Y -> y;
 							case Z -> z;
@@ -106,20 +119,20 @@ public final class VeinOutline {
 		}
 
 		List<Edge> edges = new ArrayList<>();
-		for (Map.Entry<Line, List<Integer>> entry : lines.entrySet()) {
+		for (Map.Entry<Line, IntArrayList> entry : lines.entrySet()) {
 			Line line = entry.getKey();
-			List<Integer> starts = entry.getValue();
-			starts.sort(Comparator.naturalOrder());
-			int runStart = starts.getFirst();
+			int[] starts = entry.getValue().toIntArray();
+			Arrays.sort(starts);
+			int runStart = starts[0];
 			int previous = runStart;
-			for (int i = 1; i <= starts.size(); i++) {
-				if (i < starts.size() && starts.get(i) == previous + 1) {
-					previous = starts.get(i);
+			for (int i = 1; i <= starts.length; i++) {
+				if (i < starts.length && starts[i] == previous + 1) {
+					previous = starts[i];
 					continue;
 				}
 				edges.add(line.edge(runStart, previous - runStart + 1));
-				if (i < starts.size()) {
-					runStart = starts.get(i);
+				if (i < starts.length) {
+					runStart = starts[i];
 					previous = runStart;
 				}
 			}
@@ -129,7 +142,7 @@ public final class VeinOutline {
 	}
 
 	/** Les quatre cellules autour de l'arête unitaire qui part de (x, y, z) en font-elles un pli ? */
-	static boolean crease(Set<BlockPos> filled, Direction.Axis axis, int x, int y, int z) {
+	static boolean crease(LongOpenHashSet filled, Direction.Axis axis, int x, int y, int z) {
 		// u et v : les deux autres axes. Les cellules sont en (u-1 | u) × (v-1 | v).
 		boolean a = filled.contains(cell(axis, x, y, z, 0, 0));
 		boolean b = filled.contains(cell(axis, x, y, z, -1, 0));
@@ -143,11 +156,11 @@ public final class VeinOutline {
 		};
 	}
 
-	private static BlockPos cell(Direction.Axis axis, int x, int y, int z, int du, int dv) {
+	private static long cell(Direction.Axis axis, int x, int y, int z, int du, int dv) {
 		return switch (axis) {
-			case X -> new BlockPos(x, y + du, z + dv);
-			case Y -> new BlockPos(x + du, y, z + dv);
-			case Z -> new BlockPos(x + du, y + dv, z);
+			case X -> BlockPos.asLong(x, y + du, z + dv);
+			case Y -> BlockPos.asLong(x + du, y, z + dv);
+			case Z -> BlockPos.asLong(x + du, y + dv, z);
 		};
 	}
 

@@ -17,4 +17,9 @@ final class TestCompat {
 	static void clearToasts(net.minecraft.client.Minecraft mc) {
 		mc.gui.toastManager().clear();
 	}
+
+	/** Vide le tchat (pour les captures du README). */
+	static void clearChat(net.minecraft.client.Minecraft mc) {
+		mc.gui.hud.getChat().clearMessages(false);
+	}
 }

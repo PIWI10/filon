@@ -61,6 +61,15 @@ every block of it (that is tested, see [Tests](#tests)).
   `config/filon.json`, reloaded as soon as you save it.
 - English, French, German and Spanish.
 
+
+| Tunnel 3 × 3, half dug: the rest is outlined, the block being broken is amber | Tree: the logs above the cut, not the stump |
+|---|---|
+| ![A 3 × 3 tunnel being dug](docs/screenshots/tunnel.png) | ![Tree mode outlines the logs above the cut](docs/screenshots/tree.png) |
+| **Harvest: the ripe field, around the young crop** | **Settings screen (Mod Menu + YetAnotherConfigLib)** |
+| ![Harvest preview of 14 ripe crops](docs/screenshots/harvest.png) | ![The settings screen](docs/screenshots/settings.png) |
+
+<sub>All captures come from the automated in-game test.</sub>
+
 ## Install
 
 1. Install [Fabric Loader](https://fabricmc.net/use/installer/) 0.20.1 or newer for your Minecraft
@@ -219,7 +228,10 @@ converted to the new names.
 
 | Minecraft | Fabric API | Unit tests | In-game, vanilla server | In-game, Paper | Settings screen |
 |---|---|---|---|---|---|
-%COMPAT%
+| 26.4 | 0.169.3+26.4 | 64 pass | 9 scenes pass | 3 scenes, 0 blocks refused | opens |
+| 26.3 | 0.169.0+26.3 | 64 pass | 9 scenes pass | 3 scenes, 0 blocks refused | opens |
+| 26.2 | 0.161.1+26.2 | 64 pass | 9 scenes pass | 3 scenes, 0 blocks refused | opens |
+| 26.1.2 | 0.155.4+26.1.2 | 64 pass | 9 scenes pass | 3 scenes, 0 blocks refused | opens |
 
 - **Client only.** The server only sees ordinary mining packets; the in-game tests check it against a
   vanilla dedicated server without the mod and against Paper.
@@ -303,9 +315,9 @@ scripts/paper.sh 26.4                           # the in-game test against a rea
 ./gradlew jmh                                   # benchmarks
 ```
 
-**Unit and randomised tests** (%UNIT% tests). The search, the shapes, the outline, the settings
+**Unit and randomised tests** (64 tests). The search, the shapes, the outline, the settings
 file, the block rules, the commands and the four translation files. On top of examples worked out by
-hand, **%RANDOM% random worlds** from a fixed seed check properties against independent naive
+hand, **16,800 random worlds** from a fixed seed check properties against independent naive
 versions (the outline against a brute-force scan of every grid segment, the search against a
 fixed-point distance computation). A failing case is shrunk block by block to the smallest
 counter-example before it is reported.
@@ -333,11 +345,20 @@ vein, a tunnel and a harvest against it. The test drives Paper over RCON and ask
 block, what each position holds (`execute if block …`). Paper checks the distance and the break
 time of every block on its side; it refused none.
 
-**Coverage**: %COVERAGE% (unit tests and in-game test merged: JaCoCo also runs inside the game).
+**Coverage**: 87.6 % of lines, 77.8 % of branches (unit tests and in-game test merged: JaCoCo also runs inside the game).
 
-**Speed** (JMH, one core, %CPU%):
+**Speed** (JMH, one thread, Intel Core Ultra 9 290HX):
 
-%BENCH%
+| | 64 blocks | 256 blocks | 1024 blocks |
+|---|---|---|---|
+| Vein search (breadth-first) | 16 µs | 86 µs | 0.43 ms |
+| Outline of the vein | 34 µs | 0.28 ms | 1.28 ms |
+| Tunnel plan | 0.6 µs | 2.1 µs | 6.7 µs |
+
+A game tick lasts 50 ms. While you aim, the search runs again when the aimed block changes (and every
+half second); the outline is rebuilt only when the blocks change. Storing positions as packed `long`s in primitive hash sets (fastutil, shipped
+with the game) made the outline 18 to 43 % faster; the randomised tests guarantee the result did not
+change.
 
 On GitHub Actions, every push builds and unit-tests each supported version. The in-game test runs
 on each version against the vanilla server, against Paper and with the settings screen (in a

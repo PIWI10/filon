@@ -54,6 +54,8 @@ public class FilonGameTest implements FabricClientGameTest {
 		}
 		Properties props = new Properties();
 		props.setProperty("spawn-protection", "0");
+		// Un port à part : un autre test en jeu (d'un autre mod) peut tourner en même temps sur 25565.
+		props.setProperty("server-port", System.getenv().getOrDefault("FILON_TEST_PORT", "25591"));
 		try (TestDedicatedServerContext server = ctx.worldBuilder().setUseConsistentSettings(true).createServer(props);
 			 Connection connection = TestCompat.connect(server)) {
 			this.ctx = ctx;
@@ -179,6 +181,9 @@ public class FilonGameTest implements FabricClientGameTest {
 
 		ctx.getInput().holdKey(options -> options.keyAttack);
 		ctx.waitFor(mc -> FilonClient.session().isActive(), 200);
+		// Capture du README : le tunnel à moitié creusé, le reste entouré, le bloc en cours en ambre.
+		ctx.waitTicks(70);
+		galleryShot("forme-tunnel");
 		ctx.waitFor(mc -> !FilonClient.session().isActive(), 3000);
 		ctx.getInput().releaseKey(options -> options.keyAttack);
 		ctx.getInput().releaseKey(FilonClient.veinKey());
@@ -229,6 +234,7 @@ public class FilonGameTest implements FabricClientGameTest {
 		aim(cut);
 		ctx.getInput().holdKey(FilonClient.veinKey());
 		ctx.waitFor(mc -> FilonClient.previewCount() == above.size() + 1, 40);
+		galleryShot("forme-arbre");
 		breakBlock(cut);
 		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2000);
 		ctx.getInput().releaseKey(FilonClient.veinKey());
@@ -277,6 +283,7 @@ public class FilonGameTest implements FabricClientGameTest {
 		aim(clicked);
 		ctx.getInput().holdKey(FilonClient.veinKey());
 		ctx.waitFor(mc -> FilonClient.previewCount() == ripe.size(), 40);
+		galleryShot("recolte");
 		ctx.getInput().pressKey(options -> options.keyUse);
 		ctx.waitFor(mc -> FilonClient.session().isActive(), 40);
 		ctx.waitFor(mc -> !FilonClient.session().isActive(), 1200);
@@ -324,9 +331,7 @@ public class FilonGameTest implements FabricClientGameTest {
 		String opened = ctx.computeOnClient(mc -> Compat.screen(mc) == null ? "rien" : Compat.screen(mc).getClass().getName());
 		check(opened.contains("YACLScreen"), "/filon config devait ouvrir l'écran YACL, ouvert : " + opened);
 		ctx.waitTicks(10);
-		ctx.runOnClient(TestCompat::clearToasts);
-		ctx.waitTicks(1);
-		ctx.takeScreenshot(TestScreenshotOptions.of("ecran-reglages").disableCounterPrefix());
+		galleryShot("ecran-reglages");
 		ctx.runOnClient(mc -> Compat.openScreen(mc, null));
 		ctx.waitTicks(2);
 		if (FabricLoader.getInstance().isModLoaded("modmenu")) {
@@ -640,6 +645,16 @@ public class FilonGameTest implements FabricClientGameTest {
 	}
 
 	private int frameNumber;
+
+	/** Capture pour le README : sans le tchat des scènes précédentes ni les notifications. */
+	private void galleryShot(String name) {
+		ctx.runOnClient(mc -> {
+			TestCompat.clearChat(mc);
+			TestCompat.clearToasts(mc);
+		});
+		ctx.waitTicks(2);
+		screenshot(name);
+	}
 
 	private void frame() {
 		ctx.waitTicks(2);

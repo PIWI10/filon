@@ -47,7 +47,7 @@ jobs:
         run: |
           {
             echo "### Minecraft ${{ matrix.mc }}"
-            for f in build/test-results/test/*.xml; do grep -o 'tests="[0-9]*"' "$f" | head -1; done | grep -o '[0-9]*' | paste -sd+ | bc | sed 's/^/- unit tests: /'
+            for f in build/test-results/test/*.xml; do grep -o 'tests="[0-9]*"' "$f" | head -1; done | grep -o '[0-9]*' | awk '{s+=$1} END {print s}' | sed 's/^/- unit tests: /'
             if [ -f build/reports/jacoco/all/summary.txt ]; then echo "- coverage (unit tests only): $(cat build/reports/jacoco/all/summary.txt)"; fi
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
