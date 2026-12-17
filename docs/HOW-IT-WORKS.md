@@ -52,6 +52,13 @@ flowchart LR
   The block under the player's feet is skipped (`protectFloor`). The session pauses while a menu is
   open or the player eats, and stops on a new click, a second press of the key, a tool change, a
   nearly broken tool or an empty hunger bar.
+- **The queue.** The server tracks one block being broken per player, so a client cannot break two
+  blocks at once without being refused (that is what anti-cheats call a nuker). Instead of fighting
+  over the pickaxe, a new left click during a vein is taken at the head of `Minecraft.startAttack`
+  (a second mixin on the same class): the clicked block and what the current shape adds to it join
+  the session's map of expected blocks, and vanilla never starts breaking it. The player points,
+  Filon mines. Taking the click itself, not the button state, also catches a click too short to be
+  seen held at the next tick. With `/filon queue off`, the same click stops the vein.
 - **Snapshots.** The session keeps the settings it started with; a change during a vein applies to
   the next one.
 
@@ -186,15 +193,17 @@ server**: what was really broken, what was replanted.
 7. the wheel (also in quarter notches, as a touchpad sends them) switches to the tunnel without
    changing the hotbar slot; the tunnel goes around a chest;
 8. tree mode keeps the stump and the leaves;
-9. harvest on a field larger than the reach: picked == replanted, the young crop stays, the hoe comes back.
+9. harvest on a field larger than the reach: picked == replanted, the young crop stays, the hoe comes back;
+10. queue: a click on a gold vein during an iron vein queues it, a click on a chest is refused; with
+    `queue off`, the click stops the vein.
 
-With `-PwithScreens`, YACL and Mod Menu are loaded and a tenth scene opens the settings screen both
+With `-PwithScreens`, YACL and Mod Menu are loaded and one more scene opens the settings screen both
 ways. Without it, the same scene checks that `/filon config` says what is missing instead of failing.
 
 ### Against Paper
 
 `scripts/paper.sh 26.4` downloads Paper (checksum checked), starts it in offline mode, and plays
-three scenes (vein, tunnel, harvest) against it. The test drives Paper over RCON, and asks it,
+four scenes (vein, tunnel, harvest, queue) against it. The test drives Paper over RCON, and asks it,
 block by block, whether each position holds what it should (`execute if block …`). Paper checks
 the distance and the break time of every block on its side; zero refusals means Filon behaves like
 a player.

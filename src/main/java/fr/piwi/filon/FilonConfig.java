@@ -44,6 +44,8 @@ public final class FilonConfig {
 	public Mode mode = Mode.HOLD;
 	/** Ce que mine un coup : le filon, un tunnel, un escalier, un arbre… (molette, touche Filon tenue). */
 	public MiningShape shape = MiningShape.VEIN;
+	/** Pendant un filon, un clic gauche sur un bloc l'ajoute à la file (sinon : il arrête le filon). */
+	public boolean queueOnClick = true;
 	/** Récolte (clic droit sur une plante mûre) : replanter avec les graines de l'inventaire. */
 	public boolean replant = true;
 	/** On s'arrête quand l'outil n'a plus que cette durabilité (0 = jusqu'à la casse). */

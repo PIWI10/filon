@@ -18,9 +18,11 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -62,6 +64,7 @@ public final class VeinSession {
 	private int restoreSlot = -1;
 	private int cooldown;
 	private int replanted;
+	private int queued;
 
 	private record Replant(BlockPos pos, Item seed) {
 	}
@@ -136,6 +139,7 @@ public final class VeinSession {
 		left = 0;
 		cooldown = 0;
 		replanted = 0;
+		queued = 0;
 		replants.clear();
 		restoreSlot = -1;
 		attackReleased = false;
@@ -154,10 +158,12 @@ public final class VeinSession {
 			return false;
 		}
 
-		// Un nouveau clic gauche (après l'avoir relâché) rend la main au joueur.
+		// Un nouveau clic gauche (après l'avoir relâché) : avec la file d'attente, il ajoute le bloc visé
+		// (voir onStartAttack) ; sans elle, ou pendant une récolte, il rend la main au joueur.
+		boolean queueing = !harvest && config.queueOnClick;
 		if (!mc.options.keyAttack.isDown()) {
 			attackReleased = true;
-		} else if (attackReleased) {
+		} else if (attackReleased && !queueing) {
 			cancel(player, gameMode, Component.translatable("filon.cancel", broken));
 			return false;
 		}
@@ -199,6 +205,58 @@ public final class VeinSession {
 			step(player, gameMode);
 		}
 		return true;
+	}
+
+	/**
+	 * Appelé au début de Minecraft.startAttack, à chaque nouveau clic gauche. Pendant un filon, le clic
+	 * sur un bloc l'ajoute à la file (avec sa forme : son filon, son tunnel…) au lieu de commencer à le
+	 * casser : le serveur ne casse qu'un bloc à la fois par joueur, donc Filon et le joueur ne peuvent
+	 * pas miner en même temps ; le joueur désigne, Filon enchaîne. Renvoie true pour annuler le clic vanilla.
+	 */
+	public boolean onStartAttack(Minecraft mc) {
+		if (!isActive() || mc.player == null || mc.gameMode == null || mc.level != level) {
+			return false;
+		}
+		if (harvest || !config.queueOnClick) {
+			// Sans file (ou pendant une récolte), le clic rend la main au joueur, même s'il est trop
+			// bref pour qu'on voie le bouton enfoncé au tick suivant.
+			cancel(mc.player, mc.gameMode, Component.translatable("filon.cancel", broken));
+			return false;
+		}
+		if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
+			// Un mob, ou le vide : le clic suit son cours normal (on peut se défendre pendant un filon).
+			return false;
+		}
+		queue(mc.player, hit.getBlockPos(), hit.getDirection());
+		return true;
+	}
+
+	/** Ajoute à la file le bloc cliqué et ce que la forme des réglages en cours y ajoute. */
+	private void queue(LocalPlayer player, BlockPos origin, Direction face) {
+		FilonConfig now = FilonClient.config();
+		BlockFilter filter = FilonClient.filter();
+		if (!VeinFinder.mineable(level, player, origin, now, filter)) {
+			FilonClient.say(player, Component.translatable("filon.queue.refused"));
+			return;
+		}
+		BlockState state = level.getBlockState(origin);
+		List<BlockPos> plan = new ArrayList<>();
+		plan.add(origin.immutable());
+		plan.addAll(VeinFinder.plan(level, player, origin, state, face, now, filter));
+		int added = 0;
+		for (BlockPos pos : plan) {
+			if (!pos.equals(current) && remaining.putIfAbsent(pos.immutable(), level.getBlockState(pos).getBlock()) == null) {
+				added++;
+			}
+		}
+		idleTicks = 0;
+		queued += added;
+		FilonClient.say(player, Component.translatable("filon.queue.added", added, remainingCount()));
+	}
+
+	/** Blocs ajoutés à la file par des clics pendant le filon en cours ou le dernier (pour les tests). */
+	public int queued() {
+		return queued;
 	}
 
 	/** Filet de sécurité appelé à chaque fin de tick client. */

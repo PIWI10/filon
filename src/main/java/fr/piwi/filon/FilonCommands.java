@@ -65,6 +65,7 @@ final class FilonCommands {
 		root.then(flag("preview", (config, value) -> config.preview = value));
 		root.then(flag("highlight", (config, value) -> config.highlight = value));
 		root.then(flag("replant", (config, value) -> config.replant = value));
+		root.then(flag("queue", (config, value) -> config.queueOnClick = value));
 		LiteralArgumentBuilder<FabricClientCommandSource> shape = ClientCommands.literal("shape");
 		for (MiningShape value : MiningShape.values()) {
 			shape.then(choice("shape", value.id(), config -> config.shape = value));
@@ -183,7 +184,7 @@ final class FilonCommands {
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("?");
 		source.sendFeedback(Component.translatable("filon.cmd.status", version));
 		source.sendFeedback(Component.literal("  shape " + config.shape.id() + " (").append(Component.translatable(config.shape.translationKey()))
-				.append(Component.literal(") · replant " + onOff(config.replant))));
+				.append(Component.literal(") · replant " + onOff(config.replant) + " · queue " + onOff(config.queueOnClick))));
 		source.sendFeedback(Component.literal("  max " + config.maxBlocks + " · mode " + lower(config.mode)
 				+ " · tool " + onOff(config.requireCorrectTool) + " · diagonals " + onOff(config.diagonals)));
 		source.sendFeedback(Component.literal("  floor " + onOff(config.protectFloor) + " · variants " + onOff(config.oreVariants)

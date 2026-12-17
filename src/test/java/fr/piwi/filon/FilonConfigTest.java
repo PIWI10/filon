@@ -27,6 +27,7 @@ class FilonConfigTest {
 		assertEquals(FilonConfig.ListMode.OFF, config.listMode);
 		assertTrue(config.blocks.isEmpty());
 		assertTrue(config.highlight);
+		assertTrue(config.queueOnClick);
 		assertEquals(FilonConfig.DEFAULT_COLOR, config.color);
 	}
 

@@ -53,6 +53,8 @@ every block of it (that is tested, see [Tests](#tests)).
 - **Vein mining**: hold the key, break one block, the rest of the vein follows, nearest first.
 - **Shapes**: scroll with the key held to switch to a 3 × 3 tunnel, a 1 × 2 corridor, stairs going
   down or up, a 3 × 3 square, or a tree. A tunnel goes around chests instead of breaking them.
+- **Queue**: while a vein is being mined, left-click other blocks: each one (with its vein, or its
+  tunnel…) joins the queue instead of stopping Filon. You point, Filon mines.
 - **Harvest**: right-click a ripe crop with the key held: the ripe field is picked and replanted with
   the seeds in your hotbar.
 - **Outline**: the vein you aim at is outlined in the world before you break it, then the blocks
@@ -102,7 +104,13 @@ Nothing to install on the server. Filon needs Java 25, the version Minecraft 26 
 - An ore and its deepslate version count as one vein.
 - Only blocks within arm's reach (4.5 blocks) are mined. Walk closer and the vein carries on. After
   3 s with nothing in reach, it ends.
-- **To stop**: left-click again, or press the Filon key again.
+- **Left-click during a vein** (on another block, another vein, a wall…): it is **added to the queue**,
+  outlined, and Filon mines it after, nearest first. You can walk, light the way and pick the next
+  veins while it mines. The server only lets a player break one block at a time, so Filon and your
+  own clicks cannot break blocks at the same moment: this way they never fight over the pickaxe.
+  Blocks that hold something (chests…) are never queued. `/filon queue off` brings back the old
+  behaviour: a left click stops the vein.
+- **To stop**: press the Filon key again.
 - It also stops when you switch tools, when the tool has only 2 durability left, or when you get too
   hungry (if you set a limit). It pauses while a menu is open or while you eat.
 - It never breaks the block you are standing on.
@@ -159,6 +167,7 @@ and nothing is sent to it.
 | `/filon highlight on\|off` | Outline the vein in the world (default on) |
 | `/filon color <#RRGGBB>` | Colour of the outline (default `#4FD8FF`) |
 | `/filon replant on\|off` | Replant after a harvest (default on) |
+| `/filon queue on\|off` | A left click during a vein queues the block, or stops the vein (default on: queue) |
 | `/filon margin <n>` | Stop when the tool has this much durability left (default 2, 0 = until it breaks) |
 | `/filon food <0-20>` | Stop when the hunger bar drops to this value (default 0 = never) |
 | `/filon list off\|allow\|deny` | Ignore the block list, mine only its blocks, or never mine its blocks |
@@ -190,6 +199,7 @@ file is not valid JSON, Filon says so in the chat and keeps the previous setting
   "mode": "hold",
   "shape": "vein",
   "replant": true,
+  "queueOnClick": true,
   "durabilityMargin": 2,
   "protectFloor": true,
   "requireCorrectTool": true,
@@ -210,6 +220,7 @@ file is not valid JSON, Filon says so in the chat and keeps the previous setting
 | `mode` | `hold`, `toggle` | How the key arms vein mining |
 | `shape` | `vein`, `tunnel`, `corridor`, `stairs_down`, `stairs_up`, `square`, `tree` | What one break mines |
 | `replant` | `true`, `false` | Replant after a harvest |
+| `queueOnClick` | `true`, `false` | A left click during a vein queues the block (`false`: it stops the vein) |
 | `durabilityMargin` | 0 or more | Durability left on the tool when the vein stops |
 | `protectFloor` | `true`, `false` | Never break the block under your feet |
 | `requireCorrectTool` | `true`, `false` | No vein (and no block of a shape) when the block would not drop |
@@ -229,10 +240,10 @@ converted to the new names.
 
 | Minecraft | Fabric API | Unit tests | In-game, vanilla server | In-game, Paper | Settings screen |
 |---|---|---|---|---|---|
-| 26.4 | 0.169.3+26.4 | 64 pass | 9 scenes pass | 3 scenes, 0 blocks refused | opens |
-| 26.3 | 0.169.0+26.3 | 64 pass | 9 scenes pass | 3 scenes, 0 blocks refused | opens |
-| 26.2 | 0.161.1+26.2 | 64 pass | 9 scenes pass | 3 scenes, 0 blocks refused | opens |
-| 26.1.2 | 0.155.4+26.1.2 | 64 pass | 9 scenes pass | 3 scenes, 0 blocks refused | opens |
+| 26.4 | 0.169.3+26.4 | 64 pass | 10 scenes pass | 4 scenes, 0 blocks refused | opens |
+| 26.3 | 0.169.0+26.3 | 64 pass | 10 scenes pass | 4 scenes, 0 blocks refused | opens |
+| 26.2 | 0.161.1+26.2 | 64 pass | 10 scenes pass | 4 scenes, 0 blocks refused | opens |
+| 26.1.2 | 0.155.4+26.1.2 | 64 pass | 10 scenes pass | 4 scenes, 0 blocks refused | opens |
 
 - **Client only.** The server only sees ordinary mining packets; the in-game tests check it against a
   vanilla dedicated server without the mod and against Paper.
@@ -263,8 +274,9 @@ The short version:
   `continueDestroyBlock`), hence the vanilla packets and the real break time. Filon never builds a
   packet of its own.
 - `Minecraft.continueAttack` calls `stopDestroyBlock()` every tick as soon as the left button is up.
-  A mixin at the head of that method hands control to Filon while a vein is being mined. A second
-  mixin takes the mouse wheel while the Filon key is held.
+  A mixin at the head of that method hands control to Filon while a vein is being mined; one at the
+  head of `startAttack` turns a new click into a queued block. Another mixin takes the mouse wheel
+  while the Filon key is held.
 - The outline is drawn with the game's own "gizmos", the same call on every version; only the creases
   of the volume are drawn, not the grid of every block.
 - The few calls that differ between Minecraft versions sit in `src/compat/mc<version>/`.
@@ -284,7 +296,7 @@ src/main/java/fr/piwi/filon/
   BlockFilter.java       the allow / deny list (ids and tags)
   FilonCommands.java     /filon
   FilonConfig.java       the settings · ConfigStore.java: the file, hot reload
-  mixin/                 continueAttack and the mouse wheel
+  mixin/                 startAttack and continueAttack (queue, mining), the mouse wheel
   screen/                the optional settings screen (YACL) and its Mod Menu entry
 src/compat/mc<version>/  what changes from one Minecraft version to the next
 src/test/                unit and randomised tests · src/jmh/: benchmarks
@@ -340,11 +352,15 @@ plays these scenes with simulated keys, mouse and wheel. Every check is made **o
 9. harvest on a 9 × 9 field, larger than your reach: every crop whose soil is in reach is picked and
    replanted, the others stay ripe, the young one is left, the hoe comes back.
 
-With `-PwithScreens` (Mod Menu and YetAnotherConfigLib loaded), a tenth scene opens the settings
+10. queue: during an iron vein, a click on a gold vein queues its 3 blocks, a click on a chest is
+    refused, everything but the chest is broken on the server; with `/filon queue off`, the click
+    stops the vein.
+
+With `-PwithScreens` (Mod Menu and YetAnotherConfigLib loaded), one more scene opens the settings
 screen with `/filon config` and from Mod Menu.
 
 **Against Paper.** `scripts/paper.sh` downloads Paper (checksum checked), starts it, and plays a
-vein, a tunnel and a harvest against it. The test drives Paper over RCON and asks it, block by
+vein, a tunnel, a harvest and a queued second vein against it. The test drives Paper over RCON and asks it, block by
 block, what each position holds (`execute if block …`). Paper checks the distance and the break
 time of every block on its side; it refused none.
 

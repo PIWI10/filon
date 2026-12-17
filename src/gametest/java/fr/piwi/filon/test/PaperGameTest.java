@@ -53,6 +53,7 @@ public class PaperGameTest implements FabricClientGameTest {
 			veinAtNormalSpeed();
 			tunnelKeepsTheChest();
 			harvestAndReplant();
+			clickQueuesAnotherVein();
 
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
 			ctx.runOnClient(mc -> mc.disconnect(new TitleScreen(), false));
@@ -180,6 +181,39 @@ public class PaperGameTest implements FabricClientGameTest {
 		}
 		command("filon max 64");
 		FilonClient.LOGGER.info("[paper] scène récolte : {} plantes cueillies et replantées, {} erreur(s)", picked, errors.size() - before);
+	}
+
+	/** Pendant un filon de fer, un clic sur un filon d'or l'ajoute à la file ; Paper accepte tout, le coffre reste. */
+	private void clickQueuesAnotherVein() {
+		List<BlockPos> iron = List.of(new BlockPos(3, 100, 5), new BlockPos(3, 101, 5), new BlockPos(3, 102, 5), new BlockPos(4, 102, 6));
+		List<BlockPos> gold = List.of(new BlockPos(0, 100, 5), new BlockPos(0, 101, 5), new BlockPos(0, 102, 5));
+		BlockPos chest = new BlockPos(6, 101, 5);
+		arena();
+		for (BlockPos pos : iron) rcon.command(setblock(pos, "iron_ore"));
+		for (BlockPos pos : gold) rcon.command(setblock(pos, "gold_ore"));
+		rcon.command(setblock(chest, "chest"));
+		equip("iron_pickaxe");
+		aim(iron.get(1));
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		ctx.getInput().holdKey(options -> options.keyAttack);
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 200);
+		ctx.getInput().releaseKey(options -> options.keyAttack);
+		aim(gold.get(1));
+		ctx.getInput().pressKey(options -> options.keyAttack);
+		ctx.waitTicks(3);
+		aim(chest);
+		ctx.getInput().pressKey(options -> options.keyAttack);
+		ctx.waitTicks(3);
+		int queued = ctx.computeOnClient(mc -> FilonClient.session().queued());
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2400);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(20);
+		int before = errors.size();
+		if (queued != gold.size()) errors.add("file : " + queued + " blocs ajoutés au lieu de " + gold.size());
+		for (BlockPos pos : iron) expect(pos, "minecraft:air", "file (fer)");
+		for (BlockPos pos : gold) expect(pos, "minecraft:air", "file (or)");
+		expect(chest, "minecraft:chest", "file (coffre)");
+		FilonClient.LOGGER.info("[paper] scène file d'attente : {} blocs ajoutés par un clic, {} erreur(s)", queued, errors.size() - before);
 	}
 
 	// ------------------------------------------------------------------ outils

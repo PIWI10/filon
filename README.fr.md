@@ -26,6 +26,8 @@ serveur Paper accepte chacun de ses blocs (c'est testé, voir [Tests](#tests)).
 - **Formes** : molette, touche tenue, pour passer à un tunnel 3 × 3, un couloir 1 × 2, un escalier
   qui descend ou qui monte, un carré 3 × 3, ou un arbre. Un tunnel contourne les coffres au lieu de
   les casser.
+- **File d'attente** : pendant qu'un filon est miné, clique sur d'autres blocs : chacun (avec son
+  filon, ou son tunnel…) rejoint la file au lieu d'arrêter Filon. Tu désignes, Filon mine.
 - **Récolte** : clic droit sur une plante mûre, touche tenue : le champ mûr est cueilli puis
   replanté avec les graines de ta barre d'outils.
 - **Contour** : le filon visé est entouré dans le monde avant de le casser, puis les blocs qui
@@ -76,7 +78,13 @@ tourne déjà.
 - Un minerai et sa version deepslate comptent comme un seul filon.
 - Seuls les blocs à portée de bras (4,5 blocs) sont minés. Approche-toi et le filon continue. Au bout
   de 3 s sans rien à portée, il s'arrête.
-- **Pour arrêter** : un nouveau clic gauche, ou un nouvel appui sur la touche Filon.
+- **Un clic gauche pendant un filon** (sur un autre bloc, un autre filon, un mur…) : il est **ajouté à
+  la file**, entouré, et Filon le mine ensuite, le plus proche d'abord. Tu peux avancer, éclairer et
+  repérer les filons suivants pendant qu'il mine. Le serveur ne laisse un joueur casser qu'un bloc à la
+  fois : Filon et tes propres clics ne peuvent pas casser au même moment, et comme ça ils ne se
+  disputent jamais la pioche. Les blocs qui contiennent quelque chose (coffres…) ne sont jamais
+  ajoutés. `/filon queue off` remet l'ancien comportement : un clic gauche arrête le filon.
+- **Pour arrêter** : un nouvel appui sur la touche Filon.
 - Il s'arrête aussi quand tu changes d'outil, quand l'outil n'a plus que 2 de durabilité, ou quand tu
   as trop faim (si tu as fixé une limite). Il se met en pause quand un menu est ouvert ou que tu manges.
 - Il ne casse jamais le bloc sur lequel tu te tiens.
@@ -134,6 +142,7 @@ quel serveur et rien ne lui est envoyé.
 | `/filon highlight on\|off` | Entourer le filon dans le monde (activé par défaut) |
 | `/filon color <#RRVVBB>` | Couleur du contour (`#4FD8FF` par défaut) |
 | `/filon replant on\|off` | Replanter après une récolte (activé par défaut) |
+| `/filon queue on\|off` | Un clic gauche pendant un filon met le bloc dans la file, ou arrête le filon (par défaut : la file) |
 | `/filon margin <n>` | S'arrêter quand l'outil n'a plus que cette durabilité (2 par défaut, 0 = jusqu'à la casse) |
 | `/filon food <0-20>` | S'arrêter quand la faim descend à cette valeur (0 par défaut = jamais) |
 | `/filon list off\|allow\|deny` | Ignorer la liste de blocs, ne miner que ses blocs, ou jamais ses blocs |
@@ -165,6 +174,7 @@ S'il n'est pas un JSON valide, Filon le dit dans le tchat et garde les réglages
   "mode": "hold",
   "shape": "vein",
   "replant": true,
+  "queueOnClick": true,
   "durabilityMargin": 2,
   "protectFloor": true,
   "requireCorrectTool": true,
@@ -185,6 +195,7 @@ S'il n'est pas un JSON valide, Filon le dit dans le tchat et garde les réglages
 | `mode` | `hold`, `toggle` | Comment la touche arme le minage |
 | `shape` | `vein`, `tunnel`, `corridor`, `stairs_down`, `stairs_up`, `square`, `tree` | Ce que mine un coup |
 | `replant` | `true`, `false` | Replanter après une récolte |
+| `queueOnClick` | `true`, `false` | Un clic gauche pendant un filon met le bloc dans la file (`false` : il arrête le filon) |
 | `durabilityMargin` | 0 ou plus | Durabilité laissée à l'outil quand le filon s'arrête |
 | `protectFloor` | `true`, `false` | Ne jamais casser le bloc sous tes pieds |
 | `requireCorrectTool` | `true`, `false` | Pas de filon (ni de bloc d'une forme) si le bloc ne tomberait pas |
@@ -204,10 +215,10 @@ aux nouveaux noms.
 
 | Minecraft | Fabric API | Tests unitaires | En jeu, serveur vanilla | En jeu, Paper | Écran de réglages |
 |---|---|---|---|---|---|
-| 26.4 | 0.169.3+26.4 | 64 réussis | 9 scènes réussies | 3 scènes, 0 bloc refusé | s'ouvre |
-| 26.3 | 0.169.0+26.3 | 64 réussis | 9 scènes réussies | 3 scènes, 0 bloc refusé | s'ouvre |
-| 26.2 | 0.161.1+26.2 | 64 réussis | 9 scènes réussies | 3 scènes, 0 bloc refusé | s'ouvre |
-| 26.1.2 | 0.155.4+26.1.2 | 64 réussis | 9 scènes réussies | 3 scènes, 0 bloc refusé | s'ouvre |
+| 26.4 | 0.169.3+26.4 | 64 réussis | 10 scènes réussies | 4 scènes, 0 bloc refusé | s'ouvre |
+| 26.3 | 0.169.0+26.3 | 64 réussis | 10 scènes réussies | 4 scènes, 0 bloc refusé | s'ouvre |
+| 26.2 | 0.161.1+26.2 | 64 réussis | 10 scènes réussies | 4 scènes, 0 bloc refusé | s'ouvre |
+| 26.1.2 | 0.155.4+26.1.2 | 64 réussis | 10 scènes réussies | 4 scènes, 0 bloc refusé | s'ouvre |
 
 - **Côté client seulement.** Le serveur ne voit que des paquets de minage ordinaires ; les tests en jeu
   le vérifient contre un serveur dédié vanilla sans le mod et contre Paper.
@@ -238,8 +249,9 @@ En bref :
 - Chaque bloc est cassé par les appels normaux du client (`startDestroyBlock` /
   `continueDestroyBlock`) : paquets du jeu et vrai temps de cassage. Filon ne fabrique jamais de paquet.
 - `Minecraft.continueAttack` appelle `stopDestroyBlock()` à chaque tick dès que le clic gauche est
-  relâché. Un mixin en tête de cette méthode passe la main à Filon pendant un filon. Un second mixin
-  prend la molette quand la touche Filon est tenue.
+  relâché. Un mixin en tête de cette méthode passe la main à Filon pendant un filon ; un autre, en tête
+  de `startAttack`, change un nouveau clic en bloc ajouté à la file. Un dernier mixin prend la molette
+  quand la touche Filon est tenue.
 - Le contour passe par les « gizmos » du jeu, le même appel sur toutes les versions ; seuls les plis
   du volume sont tracés, pas le quadrillage de chaque bloc.
 - Les quelques appels qui changent d'une version de Minecraft à l'autre sont dans `src/compat/mc<version>/`.
@@ -259,7 +271,7 @@ src/main/java/fr/piwi/filon/
   BlockFilter.java       la liste autoriser / interdire (identifiants et tags)
   FilonCommands.java     /filon
   FilonConfig.java       les réglages · ConfigStore.java : le fichier, le rechargement à chaud
-  mixin/                 continueAttack et la molette
+  mixin/                 startAttack et continueAttack (file, minage), la molette
   screen/                l'écran de réglages facultatif (YACL) et son entrée Mod Menu
 src/compat/mc<version>/  ce qui change d'une version de Minecraft à l'autre
 src/test/                tests unitaires et aléatoires · src/jmh/ : mesures de vitesse
@@ -316,11 +328,15 @@ scènes avec touches, souris et molette simulées. Chaque vérification est fait
 9. récolte sur un champ de 9 × 9, plus grand que la portée du bras : chaque plante dont la terre est à
    portée est cueillie et replantée, les autres restent mûres, la jeune pousse aussi, la houe revient en main.
 
-Avec `-PwithScreens` (Mod Menu et YetAnotherConfigLib chargés), une dixième scène ouvre l'écran de
+10. file d'attente : pendant un filon de fer, un clic sur un filon d'or ajoute ses 3 blocs à la file,
+    un clic sur un coffre est refusé, tout sauf le coffre est cassé côté serveur ; avec
+    `/filon queue off`, le clic arrête le filon.
+
+Avec `-PwithScreens` (Mod Menu et YetAnotherConfigLib chargés), une scène de plus ouvre l'écran de
 réglages par `/filon config` et depuis Mod Menu.
 
 **Contre Paper.** `scripts/paper.sh` télécharge Paper (somme de contrôle vérifiée), le lance, et joue
-un filon, un tunnel et une récolte contre lui. Le test pilote Paper par RCON et lui demande, bloc par
+un filon, un tunnel, une récolte et un second filon ajouté à la file contre lui. Le test pilote Paper par RCON et lui demande, bloc par
 bloc, ce que contient chaque position (`execute if block …`). Paper vérifie de son côté la distance et
 le temps de cassage de chaque bloc ; il n'en a refusé aucun.
 

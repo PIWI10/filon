@@ -63,6 +63,7 @@ public final class FilonConfigScreen {
 								.binding(defaults.maxBlocks, () -> draft.maxBlocks, value -> draft.maxBlocks = value)
 								.controller(option -> IntegerFieldControllerBuilder.create(option).range(1, FilonConfig.MAX_BLOCKS_LIMIT))
 								.build())
+						.option(flag("filon.screen.queue", defaults.queueOnClick, () -> draft.queueOnClick, value -> draft.queueOnClick = value))
 						.option(flag("filon.screen.diagonals", defaults.diagonals, () -> draft.diagonals, value -> draft.diagonals = value))
 						.option(flag("filon.screen.variants", defaults.oreVariants, () -> draft.oreVariants, value -> draft.oreVariants = value))
 						.group(OptionGroup.createBuilder()

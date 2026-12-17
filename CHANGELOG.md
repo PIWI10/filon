@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- **Queue**: during a vein, a left click on another block adds it to the queue (with its vein, or its tunnel…) instead of stopping Filon; it is outlined at once and mined after, nearest first. The server only lets a player break one block at a time, so this is how you keep "mining" while Filon works: you point, Filon mines. Blocks that hold something are never queued. `/filon queue on|off` (`queueOnClick`), also in the settings screen.
+- The Filon key stops the vein. With `/filon queue off`, a left click stops it too, as before, now even when the click is too short to be seen held (it used to start breaking the clicked block without stopping the vein).
+- Tests: in-game scene (gold vein queued during an iron vein, chest refused, old behaviour with the queue off) and the same queue against Paper.
+
 ## 1.2.0
 
 - **Outline in the world**: while the key is armed, the vein (or shape, or field) you aim at is outlined, then the blocks left while it is mined, the block being broken in amber. Only the creases of the volume are drawn, not the grid of every block; hidden blocks stay hidden (depth test). `/filon highlight on|off`, `/filon color <#RRGGBB>`.

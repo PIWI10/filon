@@ -78,6 +78,8 @@ public class FilonGameTest implements FabricClientGameTest {
 			treeStaysAboveTheCut();
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
 			harvestAndReplant();
+			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
+			clickQueuesAnotherVein();
 			settingsScreen();
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
 			wallOfDiamonds();
@@ -333,6 +335,66 @@ public class FilonGameTest implements FabricClientGameTest {
 		command("filon max 64");
 		FilonClient.LOGGER.info("[test] OK scène 9 : {} plantes à portée cueillies et toutes replantées, {} hors de portée laissées mûres, la jeune pousse intacte, la houe revenue en main",
 				picked, field.size() - picked);
+	}
+
+	// ------------------------------------------------------------------ scène 11 : file d'attente
+
+	/**
+	 * Pendant un filon de fer, un clic sur un filon d'or voisin l'ajoute à la file (Filon enchaîne les
+	 * deux) ; un clic sur un coffre est refusé. Avec /filon queue off, le clic arrête le filon comme avant.
+	 */
+	private void clickQueuesAnotherVein() {
+		List<BlockPos> iron = List.of(new BlockPos(3, 100, 5), new BlockPos(3, 101, 5), new BlockPos(3, 102, 5), new BlockPos(4, 102, 6));
+		List<BlockPos> gold = List.of(new BlockPos(0, 100, 5), new BlockPos(0, 101, 5), new BlockPos(0, 102, 5));
+		BlockPos chest = new BlockPos(6, 101, 5);
+		arena();
+		for (BlockPos pos : iron) server.runCommand(setblock(pos, "iron_ore"));
+		for (BlockPos pos : gold) server.runCommand(setblock(pos, "gold_ore"));
+		server.runCommand(setblock(chest, "chest"));
+		equip("iron_pickaxe");
+
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		breakBlock(iron.get(1));
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 40);
+		int before = ctx.computeOnClient(mc -> FilonClient.session().remainingCount());
+		aim(gold.get(1));
+		ctx.getInput().pressKey(options -> options.keyAttack);
+		ctx.waitTicks(3);
+		boolean active = ctx.computeOnClient(mc -> FilonClient.session().isActive());
+		int queued = ctx.computeOnClient(mc -> FilonClient.session().queued());
+		check(active, "un clic pendant le filon l'a arrêté au lieu de remplir la file");
+		check(queued == gold.size(), "le clic sur l'or devait ajouter " + gold.size() + " blocs à la file, pas " + queued + " (restants avant : " + before + ")");
+		aim(chest);
+		ctx.getInput().pressKey(options -> options.keyAttack);
+		ctx.waitTicks(3);
+		check(ctx.computeOnClient(mc -> FilonClient.session().queued()) == gold.size(), "le coffre ne devait pas entrer dans la file");
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2400);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(20);
+
+		Map<BlockPos, Block> blocks = onServer(concat(iron, gold, List.of(chest)));
+		List<String> errors = new ArrayList<>();
+		for (BlockPos pos : concat(iron, gold)) {
+			if (blocks.get(pos) != Blocks.AIR) errors.add(pos + " devrait être cassé (serveur : " + blocks.get(pos) + ")");
+		}
+		if (blocks.get(chest) != Blocks.CHEST) errors.add("le coffre a été cassé");
+
+		// File coupée : le clic rend la main au joueur, comme en 1.2.
+		command("filon queue off");
+		arena();
+		for (BlockPos pos : iron) server.runCommand(setblock(pos, "iron_ore"));
+		server.runCommand(setblock(gold.get(1), "stone"));
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		breakBlock(iron.get(1));
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 40);
+		aim(gold.get(1));
+		ctx.getInput().pressKey(options -> options.keyAttack);
+		ctx.waitTicks(3);
+		if (ctx.computeOnClient(mc -> FilonClient.session().isActive())) errors.add("/filon queue off : le clic devait arrêter le filon");
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		command("filon queue on");
+		check(errors.isEmpty(), "file d'attente : " + String.join(" ; ", errors));
+		FilonClient.LOGGER.info("[test] OK scène 11 : un clic pendant le filon a ajouté le filon d'or ({} blocs) à la file, le coffre refusé, tout cassé côté serveur ; queue off : le clic arrête", gold.size());
 	}
 
 	// ------------------------------------------------------------------ scène 10 : écran de réglages
