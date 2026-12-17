@@ -28,7 +28,36 @@ class FilonConfigTest {
 		assertTrue(config.blocks.isEmpty());
 		assertTrue(config.highlight);
 		assertTrue(config.queueOnClick);
+		assertEquals(3, config.size);
+		assertTrue(config.protectFluids);
+		assertTrue(config.stopWhenFull);
+		assertFalse(config.autoTool, "l'auto-tool est souvent interdit : jamais activé par défaut");
 		assertEquals(FilonConfig.DEFAULT_COLOR, config.color);
+	}
+
+	@Test
+	void laFormeEstLueEtUneFormeInconnueRedevientLeFilon() {
+		assertEquals(MiningShape.TUNNEL, FilonConfig.fromJson("{\"shape\": \"tunnel\"}").shape);
+		assertEquals(MiningShape.STAIRS_DOWN, FilonConfig.fromJson("{\"shape\": \"stairs_down\"}").shape);
+		assertEquals(MiningShape.VEIN, FilonConfig.fromJson("{\"shape\": \"blob\"}").shape);
+		assertTrue(FilonConfig.fromJson("{\"shape\": \"tunnel\"}").toJson().contains("\"shape\": \"tunnel\""));
+	}
+
+	@Test
+	void laTailleEstImpaireEtEntreUnEtNeuf() {
+		assertEquals(5, FilonConfig.fromJson("{\"size\": 4}").size);
+		assertEquals(9, FilonConfig.fromJson("{\"size\": 40}").size);
+		assertEquals(1, FilonConfig.fromJson("{\"size\": -3}").size);
+		assertEquals(7, FilonConfig.fromJson("{\"size\": 7}").size);
+	}
+
+	@Test
+	void uneLigneDuJournalEstDuJson() {
+		String line = FilonStats.line("2026-12-17T16:00:00+01:00", "tunnel", 17, 2, 0, 9, "done");
+		var json = com.google.gson.JsonParser.parseString(line).getAsJsonObject();
+		assertEquals("tunnel", json.get("kind").getAsString());
+		assertEquals(17, json.get("broken").getAsInt());
+		assertEquals(9, json.get("seconds").getAsInt());
 	}
 
 	@Test
@@ -107,6 +136,15 @@ class FilonConfigTest {
 		assertEquals(List.of("minecraft:stone"), config.blocks);
 		assertEquals(64, config.maxBlocks);
 		assertEquals(FilonConfig.Mode.TOGGLE, copy.mode);
+	}
+
+	@Test
+	void lesCaracteresPermisAuxBornes() {
+		// Les bornes de chaque plage : a et z, 0 et 9, et les signes permis.
+		assertEquals(new BlockEntry(false, "az09_-.", "az09_-./x"), BlockEntry.parse("az09_-.:az09_-./x"));
+		for (String bad : List.of("`", "{", ":", "minecraft:sto ne", "min/ecraft:stone", "minecraft:")) {
+			assertNull(BlockEntry.parse(bad), bad + " ne devait pas être accepté");
+		}
 	}
 
 	@Test

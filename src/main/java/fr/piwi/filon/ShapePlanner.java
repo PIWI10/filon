@@ -24,8 +24,16 @@ public final class ShapePlanner {
 	 * @param max       nombre maximum de blocs, bloc cassé compris
 	 * @param diagonals le filon et l'arbre suivent aussi les arêtes et les coins
 	 */
-	public record Hit(BlockPos origin, Direction face, Direction facing, int feetY, int max, boolean diagonals) {
+	public record Hit(BlockPos origin, Direction face, Direction facing, int feetY, int max, boolean diagonals, int size) {
+		/** Tunnel et carré de 3 × 3. */
+		public Hit(BlockPos origin, Direction face, Direction facing, int feetY, int max, boolean diagonals) {
+			this(origin, face, facing, feetY, max, diagonals, 3);
+		}
+
 		public Hit {
+			if (size < 1 || size % 2 == 0) {
+				throw new IllegalArgumentException("size must be odd and positive: " + size);
+			}
 			origin = origin.immutable();
 			if (facing.getAxis() == Direction.Axis.Y) {
 				throw new IllegalArgumentException("facing must be horizontal: " + facing);
@@ -51,8 +59,8 @@ public final class ShapePlanner {
 		return switch (shape) {
 			case VEIN -> VeinSearch.find(hit.origin(), budget, hit.diagonals(), sameKind);
 			case TREE -> tree(hit, budget, sameKind);
-			case TUNNEL -> layers(hit.origin(), into, crossSection(into, 1), depthFor(budget, 9), budget, mineable);
-			case SQUARE -> layers(hit.origin(), into, crossSection(into, 1), 1, budget, mineable);
+			case TUNNEL -> layers(hit.origin(), into, crossSection(into, hit.size() / 2), depthFor(budget, hit.size() * hit.size()), budget, mineable);
+			case SQUARE -> layers(hit.origin(), into, crossSection(into, hit.size() / 2), 1, budget, mineable);
 			case CORRIDOR -> layers(hit.origin(), into, corridor(hit, into), depthFor(budget, 2), budget, mineable);
 			case STAIRS_DOWN -> stairs(hit, -1, budget, mineable);
 			case STAIRS_UP -> stairs(hit, 1, budget, mineable);

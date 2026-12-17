@@ -217,3 +217,42 @@ tasks.register('jmh', JavaExec) {
 	args '-wi', '3', '-w', '1s', '-i', '5', '-r', '1s', '-f', '1', '-bm', 'avgt', '-tu', 'us',
 			'-jvmArgs', '-Xmx1G', '-rf', 'json', '-rff', results.get().asFile.absolutePath
 }
+
+// Tests de mutation (PIT) des classes de logique pure : PIT modifie le code exprès (une condition
+// inversée, un + changé en -, un return remplacé…) et vérifie qu'au moins un test échoue à chaque fois.
+// ./gradlew pitest → build/reports/pitest/index.html. Hors du build normal ; PIT vient de Maven Central.
+configurations {
+	pitest
+}
+
+dependencies {
+	pitest "org.pitest:pitest-command-line:${project.pitest_version}"
+	pitest "org.pitest:pitest-junit5-plugin:${project.pitest_junit5_version}"
+}
+
+tasks.register('pitest', JavaExec) {
+	description = 'Mutation testing of the pure logic classes (PIT).'
+	dependsOn 'testClasses'
+	// Sans Fabric Loader (dont les mixins demandent un ASM plus récent que celui de PIT) : seules les
+	// classes de logique pure et leurs tests, qui n'ont besoin d'aucun registre du jeu.
+	classpath = (configurations.pitest + sourceSets.test.runtimeClasspath).filter { !it.name.startsWith('fabric-loader-junit') }
+	mainClass = 'org.pitest.mutationtest.commandline.MutationCoverageReport'
+	def report = layout.buildDirectory.dir('reports/pitest')
+	def sources = files('src/main/java').asPath
+	def work = layout.buildDirectory.dir('test-run')
+	outputs.dir(report)
+	doFirst {
+		work.get().asFile.mkdirs()
+	}
+	workingDir = work.get().asFile
+	args '--reportDir', report.get().asFile.absolutePath,
+			'--targetClasses', ['VeinSearch', 'VeinOutline', 'VeinOutline$*', 'ShapePlanner', 'ShapePlanner$*', 'BlockEntry',
+					'FilonConfig', 'FilonConfig$*', 'ConfigStore', 'ConfigStore$*'].collect { 'fr.piwi.filon.' + it }.join(','),
+			'--targetTests', 'fr.piwi.filon.VeinSearch*,fr.piwi.filon.VeinOutline*,fr.piwi.filon.ShapePlanner*,fr.piwi.filon.FilonConfigTest,fr.piwi.filon.ConfigStoreTest',
+			'--sourceDirs', sources,
+			'--outputFormats', 'HTML,XML',
+			'--timestampedReports=false',
+			'--threads', '8',
+			'--timeoutConst', '8000',
+			'--jvmArgs', '-Xmx1G'
+}

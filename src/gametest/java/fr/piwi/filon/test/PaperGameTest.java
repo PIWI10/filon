@@ -54,6 +54,7 @@ public class PaperGameTest implements FabricClientGameTest {
 			tunnelKeepsTheChest();
 			harvestAndReplant();
 			clickQueuesAnotherVein();
+			autoToolAndGravel();
 
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
 			ctx.runOnClient(mc -> mc.disconnect(new TitleScreen(), false));
@@ -214,6 +215,52 @@ public class PaperGameTest implements FabricClientGameTest {
 		for (BlockPos pos : gold) expect(pos, "minecraft:air", "file (or)");
 		expect(chest, "minecraft:chest", "file (coffre)");
 		FilonClient.LOGGER.info("[paper] scène file d'attente : {} blocs ajoutés par un clic, {} erreur(s)", queued, errors.size() - before);
+	}
+
+	/** Carré 3 × 3 terre + pierre avec choix de l'outil automatique, puis gravier retombé dans un tunnel. */
+	private void autoToolAndGravel() {
+		int before = errors.size();
+		arena();
+		rcon.command("fill -3 100 6 9 104 7 stone");
+		rcon.command("fill 3 100 6 3 102 6 dirt");
+		rcon.command("clear @a");
+		rcon.command("item replace entity @a hotbar.0 with iron_shovel");
+		rcon.command("item replace entity @a hotbar.1 with iron_pickaxe");
+		command("filon shape square");
+		command("filon autotool on");
+		ctx.waitTicks(20);
+		aim(new BlockPos(3, 101, 6));
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		ctx.getInput().holdKey(options -> options.keyAttack);
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 200);
+		ctx.getInput().releaseKey(options -> options.keyAttack);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2400);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(20);
+		for (int x = 2; x <= 4; x++) for (int y = 100; y <= 102; y++) expect(new BlockPos(x, y, 6), "minecraft:air", "outil auto");
+		command("filon autotool off");
+
+		arena();
+		rcon.command("fill -3 100 6 9 104 10 stone");
+		rcon.command("setblock 3 103 6 gravel");
+		rcon.command("setblock 3 104 6 gravel");
+		equip("iron_pickaxe");
+		command("filon shape tunnel");
+		command("filon max 9");
+		aim(new BlockPos(3, 101, 6));
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		ctx.getInput().holdKey(options -> options.keyAttack);
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 200);
+		ctx.getInput().releaseKey(options -> options.keyAttack);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2400);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(30);
+		for (int x = 2; x <= 4; x++) for (int y = 100; y <= 104; y++) {
+			if (x == 3 || y <= 102) expect(new BlockPos(x, y, 6), "minecraft:air", "gravier");
+		}
+		command("filon shape vein");
+		command("filon max 64");
+		FilonClient.LOGGER.info("[paper] scène outil auto + gravier : {} erreur(s)", errors.size() - before);
 	}
 
 	// ------------------------------------------------------------------ outils

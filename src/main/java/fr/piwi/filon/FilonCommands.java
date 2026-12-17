@@ -66,6 +66,21 @@ final class FilonCommands {
 		root.then(flag("highlight", (config, value) -> config.highlight = value));
 		root.then(flag("replant", (config, value) -> config.replant = value));
 		root.then(flag("queue", (config, value) -> config.queueOnClick = value));
+		root.then(flag("fluids", (config, value) -> config.protectFluids = value));
+		root.then(flag("full", (config, value) -> config.stopWhenFull = value));
+		root.then(flag("autotool", (config, value) -> config.autoTool = value));
+		root.then(ClientCommands.literal("size")
+				.then(ClientCommands.argument("value", IntegerArgumentType.integer(1, 9)).executes(context -> {
+					int raw = IntegerArgumentType.getInteger(context, "value");
+					int value = raw % 2 == 0 ? raw + 1 : raw;
+					return set(context.getSource(), "size", String.valueOf(value), config -> config.size = value);
+				})));
+		root.then(ClientCommands.literal("stats")
+				.executes(context -> stats(context.getSource()))
+				.then(ClientCommands.literal("reset").executes(context -> {
+					FilonStats.reset();
+					return done(context.getSource(), Component.translatable("filon.stats.reset"));
+				})));
 		LiteralArgumentBuilder<FabricClientCommandSource> shape = ClientCommands.literal("shape");
 		for (MiningShape value : MiningShape.values()) {
 			shape.then(choice("shape", value.id(), config -> config.shape = value));
@@ -176,6 +191,15 @@ final class FilonCommands {
 		return Command.SINGLE_SUCCESS;
 	}
 
+	/** Ce que Filon a miné depuis le lancement du jeu. */
+	private static int stats(FabricClientCommandSource source) {
+		source.sendFeedback(Component.translatable("filon.stats", FilonStats.sessions(), FilonStats.blocks(), FilonStats.seconds()));
+		for (String line : FilonStats.top(5)) {
+			source.sendFeedback(Component.literal("  " + line));
+		}
+		return Command.SINGLE_SUCCESS;
+	}
+
 	// ------------------------------------------------------------------ état et aide
 
 	private static int status(FabricClientCommandSource source) {
@@ -183,8 +207,10 @@ final class FilonCommands {
 		String version = FabricLoader.getInstance().getModContainer("filon")
 				.map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("?");
 		source.sendFeedback(Component.translatable("filon.cmd.status", version));
-		source.sendFeedback(Component.literal("  shape " + config.shape.id() + " (").append(Component.translatable(config.shape.translationKey()))
-				.append(Component.literal(") · replant " + onOff(config.replant) + " · queue " + onOff(config.queueOnClick))));
+		source.sendFeedback(Component.literal("  shape " + config.shape.id() + " (").append(config.shape.displayName(config.size))
+				.append(Component.literal(") · size " + config.size + " · replant " + onOff(config.replant) + " · queue " + onOff(config.queueOnClick))));
+		source.sendFeedback(Component.literal("  fluids " + onOff(config.protectFluids) + " · full " + onOff(config.stopWhenFull)
+				+ " · autotool " + onOff(config.autoTool)));
 		source.sendFeedback(Component.literal("  max " + config.maxBlocks + " · mode " + lower(config.mode)
 				+ " · tool " + onOff(config.requireCorrectTool) + " · diagonals " + onOff(config.diagonals)));
 		source.sendFeedback(Component.literal("  floor " + onOff(config.protectFloor) + " · variants " + onOff(config.oreVariants)

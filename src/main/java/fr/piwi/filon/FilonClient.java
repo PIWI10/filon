@@ -226,7 +226,7 @@ public final class FilonClient implements ClientModInitializer {
 		if (steps != 0) {
 			MiningShape next = config().shape.cycle(-steps);
 			store.update(config -> config.shape = next);
-			say(mc.player, Component.translatable("filon.shape.selected", Component.translatable(next.translationKey())));
+			say(mc.player, Component.translatable("filon.shape.selected", next.displayName(config().size)));
 		}
 		return true;
 	}
@@ -240,6 +240,11 @@ public final class FilonClient implements ClientModInitializer {
 			FilonConfig used = SESSION.config();
 			if (used.highlight) {
 				HIGHLIGHT.draw(SESSION.plannedBlocks(), SESSION.currentBlock(), used.rgb());
+				LocalPlayer player = Minecraft.getInstance().player;
+				BlockPos target = player == null ? null : SESSION.waitingFor(player);
+				if (target != null) {
+					HIGHLIGHT.arrow(player, target, used.rgb());
+				}
 			}
 		} else if (config.highlight && (previewCount > 1 || previewHarvest)) {
 			HIGHLIGHT.draw(previewBlocks, null, config.rgb());
@@ -306,7 +311,7 @@ public final class FilonClient implements ClientModInitializer {
 			// Le message s'efface tout seul au bout de 3 s : on le repose tant que le filon est visé.
 			player.sendOverlayMessage(harvest
 					? Component.translatable("filon.harvest.preview", count)
-					: Component.translatable("filon.preview", Component.translatable(config.shape.translationKey()), count));
+					: Component.translatable("filon.preview", config.shape.displayName(config.size), count));
 			previewShown = true;
 		}
 	}

@@ -34,7 +34,7 @@ final class FilonClothScreen {
 		ConfigCategory mining = builder.getOrCreateCategory(Component.translatable("filon.screen.mining"));
 		mining.addEntry(entries.startEnumSelector(Component.translatable("filon.screen.shape"), MiningShape.class, draft.shape)
 				.setDefaultValue(defaults.shape)
-				.setEnumNameProvider(shape -> Component.translatable(((MiningShape) shape).translationKey()))
+				.setEnumNameProvider(shape -> ((MiningShape) shape).displayName(draft.size))
 				.setTooltip(tip("filon.screen.shape.desc"))
 				.setSaveConsumer(value -> draft.shape = value)
 				.build());
@@ -49,6 +49,11 @@ final class FilonClothScreen {
 				.setTooltip(tip("filon.screen.max.desc"))
 				.setSaveConsumer(value -> draft.maxBlocks = value)
 				.build());
+		mining.addEntry(entries.startIntSlider(Component.translatable("filon.screen.size"), draft.size, 1, 9)
+				.setDefaultValue(defaults.size)
+				.setTooltip(tip("filon.screen.size.desc"))
+				.setSaveConsumer(value -> draft.size = value % 2 == 0 ? value + 1 : value)
+				.build());
 		mining.addEntry(flag(entries, "filon.screen.queue", draft.queueOnClick, defaults.queueOnClick, value -> draft.queueOnClick = value));
 		mining.addEntry(flag(entries, "filon.screen.diagonals", draft.diagonals, defaults.diagonals, value -> draft.diagonals = value));
 		mining.addEntry(flag(entries, "filon.screen.variants", draft.oreVariants, defaults.oreVariants, value -> draft.oreVariants = value));
@@ -56,6 +61,9 @@ final class FilonClothScreen {
 		safety.setExpanded(true);
 		safety.add(flag(entries, "filon.screen.tool", draft.requireCorrectTool, defaults.requireCorrectTool, value -> draft.requireCorrectTool = value));
 		safety.add(flag(entries, "filon.screen.floor", draft.protectFloor, defaults.protectFloor, value -> draft.protectFloor = value));
+		safety.add(flag(entries, "filon.screen.fluids", draft.protectFluids, defaults.protectFluids, value -> draft.protectFluids = value));
+		safety.add(flag(entries, "filon.screen.full", draft.stopWhenFull, defaults.stopWhenFull, value -> draft.stopWhenFull = value));
+		safety.add(flag(entries, "filon.screen.autotool", draft.autoTool, defaults.autoTool, value -> draft.autoTool = value));
 		safety.add(entries.startIntField(Component.translatable("filon.screen.margin"), draft.durabilityMargin)
 				.setDefaultValue(defaults.durabilityMargin).setMin(0)
 				.setTooltip(tip("filon.screen.margin.desc"))

@@ -56,6 +56,65 @@ class ShapePlannerTest {
 	}
 
 	@Test
+	void laTailleDonneLaSectionDuTunnelEtDuCarre() {
+		ShapePlanner.Hit five = new ShapePlanner.Hit(O, FACE, Direction.NORTH, O.getY(), 1000, true, 5);
+		List<BlockPos> square = ShapePlanner.plan(MiningShape.SQUARE, five, ALL, ALL);
+		assertEquals(24, square.size());
+		assertTrue(square.stream().allMatch(pos -> Math.abs(pos.getX()) <= 2 && Math.abs(pos.getY() - 64) <= 2 && pos.getZ() == 0));
+		ShapePlanner.Hit one = new ShapePlanner.Hit(O, FACE, Direction.NORTH, O.getY(), 6, true, 1);
+		assertEquals(List.of(O.north(), O.north(2), O.north(3), O.north(4), O.north(5)), ShapePlanner.plan(MiningShape.TUNNEL, one, ALL, ALL));
+		org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+				() -> new ShapePlanner.Hit(O, FACE, Direction.NORTH, O.getY(), 6, true, 4));
+	}
+
+	@Test
+	void leCouloirFrappeParLeHautEstUnPuitsDeDeuxDeLarge() {
+		ShapePlanner.Hit top = new ShapePlanner.Hit(O, Direction.UP, Direction.EAST, 65, 6, true);
+		assertEquals(List.of(O.east(), O.below(), O.below().east(), O.below(2), O.below(2).east()),
+				ShapePlanner.plan(MiningShape.CORRIDOR, top, ALL, ALL));
+	}
+
+	@Test
+	void unTunnelClairseméNeVaPasPlusLoinQueSonBudget() {
+		// Seule la colonne du centre est minable : une couche = un bloc, mais pas plus de couches que
+		// le budget n'en demande pour des couches pleines (8 pour 63 blocs).
+		List<BlockPos> tunnel = ShapePlanner.plan(MiningShape.TUNNEL, hit(64), pos -> pos.getX() == 0 && pos.getY() == 64, ALL);
+		assertEquals(7, tunnel.size());
+		assertEquals(O.north(7), tunnel.getLast());
+	}
+
+	@Test
+	void lesBordsDeLArbre() {
+		BlockPos cut = new BlockPos(100, 70, -50);
+		ShapePlanner.Hit hit = new ShapePlanner.Hit(cut, FACE, Direction.NORTH, 70, 1024, true);
+		Set<BlockPos> logs = new HashSet<>();
+		for (int i = 1; i <= 8; i++) {
+			logs.add(cut.east(i));
+			logs.add(cut.west(i));
+			logs.add(cut.north(i));
+			logs.add(cut.south(i));
+		}
+		logs.add(cut.below().east());
+		List<BlockPos> tree = ShapePlanner.plan(MiningShape.TREE, hit, ALL, logs::contains);
+		// Au niveau de la coupe : oui, dans les quatre directions jusqu'à 6 blocs ; au-delà ou dessous : non.
+		for (Direction side : Direction.Plane.HORIZONTAL) {
+			assertTrue(tree.contains(cut.relative(side, ShapePlanner.TREE_RADIUS)), side + " à 6 blocs");
+			assertFalse(tree.contains(cut.relative(side, ShapePlanner.TREE_RADIUS + 1)), side + " à 7 blocs");
+		}
+		assertFalse(tree.contains(cut.below().east()));
+		assertEquals(4 * ShapePlanner.TREE_RADIUS, tree.size());
+	}
+
+	@Test
+	void unEscalierNAPasUneMarcheDeTrop() {
+		// Monde minable sauf la colonne de départ : le budget n'est jamais atteint, le nombre de marches
+		// reste celui que le budget demande (4 pour 11 blocs), pas une de plus.
+		List<BlockPos> stairs = ShapePlanner.plan(MiningShape.STAIRS_DOWN, hit(12), pos -> !(pos.getX() == 0 && pos.getZ() == 0), ALL);
+		assertEquals(9, stairs.size());
+		assertTrue(stairs.stream().allMatch(pos -> pos.getZ() >= -3), "marche de trop : " + stairs);
+	}
+
+	@Test
 	void unCarreNAQuUneCouche() {
 		List<BlockPos> square = ShapePlanner.plan(MiningShape.SQUARE, hit(64), ALL, ALL);
 		assertEquals(8, square.size());

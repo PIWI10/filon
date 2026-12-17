@@ -1,6 +1,7 @@
 package fr.piwi.filon;
 
 import com.google.gson.annotations.SerializedName;
+import net.minecraft.network.chat.Component;
 
 import java.util.Locale;
 
@@ -23,6 +24,16 @@ public enum MiningShape {
 	 * du tronc. Une maison en rondins ne part pas en entier comme en mode filon.
 	 */
 	@SerializedName("tree") TREE;
+
+	/** Une forme géométrique (tunnel, escalier…), par opposition au filon et à l'arbre qui suivent un bloc. */
+	public boolean geometric() {
+		return this != VEIN && this != TREE;
+	}
+
+	/** Une forme dont la section se règle avec /filon size (tunnel, carré). */
+	public boolean sized() {
+		return this == TUNNEL || this == SQUARE;
+	}
 
 	/** Le nom écrit dans config/filon.json et tapé dans /filon shape. */
 	public String id() {
@@ -47,5 +58,10 @@ public enum MiningShape {
 	/** Clé de traduction du nom affiché. */
 	public String translationKey() {
 		return "filon.shape." + id();
+	}
+
+	/** Le nom affiché, avec la taille pour le tunnel et le carré (« Tunnel 5×5 »). */
+	public Component displayName(int size) {
+		return sized() ? Component.translatable(translationKey(), size, size) : Component.translatable(translationKey());
 	}
 }

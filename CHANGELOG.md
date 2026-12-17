@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.0
+
+- **Lava and water stay where they are**: a block that holds back a liquid (on a side or from above) is never broken, checked when planning and again just before breaking. `/filon fluids on|off`.
+- **Full inventory**: Filon stops when no slot is free, instead of leaving the drops on the ground. `/filon full on|off`.
+- **Right-click a queued block** to take it out of the queue; crouch to take out its whole group.
+- **Gravel and sand** that fall into a dug tunnel go back into the queue and are mined too.
+- **Arrow**: when nothing left is within reach, an arrow points to the nearest queued block.
+- **Size** of the tunnel and the square: 1 to 9 (`/filon size`, settings screen).
+- **Automatic tool**, off by default (`/filon autotool on`): the hotbar tool that breaks each block best, the original slot back at the end. Many servers forbid "auto-tool": check the rules.
+- **Statistics**: `/filon stats` (sessions, blocks, top blocks since launch) and a journal in `config/filon/sessions.jsonl`; the end message gives the duration.
+- Code: the queue is a world-free class (`MiningQueue`), unit-tested including a randomised check.
+- Tests: in-game scene 12 (lava, full inventory, right-click, gravel, size 5, automatic tool) and a Paper scene (automatic tool, gravel); mutation testing with PIT (`./gradlew pitest`): 221 of 231 mutants killed, test strength 97 %.
+
 ## 1.3.0
 
 - **Queue**: during a vein, a left click on another block adds it to the queue (with its vein, or its tunnel…) instead of stopping Filon; it is outlined at once and mined after, nearest first. The server only lets a player break one block at a time, so this is how you keep "mining" while Filon works: you point, Filon mines. Blocks that hold something are never queued. `/filon queue on|off` (`queueOnClick`), also in the settings screen.

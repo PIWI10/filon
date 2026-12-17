@@ -51,10 +51,14 @@ every block of it (that is tested, see [Tests](#tests)).
 ## What it does
 
 - **Vein mining**: hold the key, break one block, the rest of the vein follows, nearest first.
-- **Shapes**: scroll with the key held to switch to a 3 × 3 tunnel, a 1 × 2 corridor, stairs going
-  down or up, a 3 × 3 square, or a tree. A tunnel goes around chests instead of breaking them.
+- **Shapes**: scroll with the key held to switch to a tunnel, a 1 × 2 corridor, stairs going down or
+  up, a square (tunnel and square from 1 × 1 to 9 × 9), or a tree. A tunnel goes around chests
+  instead of breaking them, and gravel that falls into it is mined too.
 - **Queue**: while a vein is being mined, left-click other blocks: each one (with its vein, or its
-  tunnel…) joins the queue instead of stopping Filon. You point, Filon mines.
+  tunnel…) joins the queue instead of stopping Filon. Right-click a queued block to take it out.
+  You point, Filon mines.
+- **Safe**: never lets lava or water out, stops when the inventory is full instead of dropping the
+  ores on the ground, never breaks the block you stand on, nor chests and other containers.
 - **Harvest**: right-click a ripe crop with the key held: the ripe field is picked and replanted with
   the seeds in your hotbar.
 - **Outline**: the vein you aim at is outlined in the world before you break it, then the blocks
@@ -62,6 +66,7 @@ every block of it (that is tested, see [Tests](#tests)).
 - **Settings**: `/filon` in game, a settings screen (YetAnotherConfigLib or Cloth Config, from Mod Menu,
   `/filon config` or a key of your choice), or
   `config/filon.json`, reloaded as soon as you save it.
+- **Statistics**: `/filon stats`, and a journal of every session in `config/filon/sessions.jsonl`.
 - English, French, German and Spanish.
 
 
@@ -112,10 +117,17 @@ Nothing to install on the server. Filon needs Java 25, the version Minecraft 26 
   own clicks cannot break blocks at the same moment: this way they never fight over the pickaxe.
   Blocks that hold something (chests…) are never queued. `/filon queue off` brings back the old
   behaviour: a left click stops the vein.
+- **Right-click a queued block** (outlined) to take it out of the queue; crouch to take out its
+  whole group (the identical queued blocks it touches).
 - **To stop**: press the Filon key again.
 - It also stops when you switch tools, when the tool has only 2 durability left, or when you get too
   hungry (if you set a limit). It pauses while a menu is open or while you eat.
-- It never breaks the block you are standing on.
+- It never breaks the block you are standing on, nor a block that holds back **lava or water** (on its
+  sides or above it): no flood, no lava pouring on you. `/filon fluids off` to allow it.
+- It stops when your **inventory is full** (no free slot), instead of leaving the drops on the
+  ground. `/filon full off` to go on anyway.
+- When nothing left is within reach, an **arrow** points to the nearest queued block: walk closer
+  and it carries on (after 3 s without moving closer, it ends).
 - No vein starts when the tool in your hand would not make the block drop (an ore mined by hand,
   for instance), so nothing is wasted.
 - Rather press once than hold? `/filon mode toggle` turns the key into an on/off switch.
@@ -129,14 +141,15 @@ which one. `/filon shape <name>` does the same.
 | Shape | What one break mines |
 |---|---|
 | `vein` | the identical blocks that touch (default) |
-| `tunnel` | 3 × 3, going into the face you hit (down if you hit the top) |
+| `tunnel` | 3 × 3 (or the size set with `/filon size`), going into the face you hit (down if you hit the top) |
 | `corridor` | 1 wide × 2 high, at your height |
 | `stairs_down` / `stairs_up` | a staircase one block wide, three blocks high, in the direction you look |
-| `square` | one 3 × 3 layer |
+| `square` | one 3 × 3 layer (or the size set with `/filon size`) |
 | `tree` | the logs of the same kind, at the height of the cut or above, up to 6 blocks from it: the stump and a log house next to it stay |
 
 Shapes never break air, liquids, unbreakable blocks, or blocks that hold something (chests,
-furnaces, signs…). The block list and the correct-tool rule apply to them too. The tree is felled
+furnaces, signs…). The block list and the correct-tool rule apply to them too. Gravel or sand that
+falls into a dug tunnel is mined as well. The tree is felled
 as far as your reach goes: a very tall trunk needs a second cut higher up.
 
 ### Harvest
@@ -170,6 +183,11 @@ and nothing is sent to it.
 | `/filon color <#RRGGBB>` | Colour of the outline (default `#4FD8FF`) |
 | `/filon replant on\|off` | Replant after a harvest (default on) |
 | `/filon queue on\|off` | A left click during a vein queues the block, or stops the vein (default on: queue) |
+| `/filon size <1-9>` | Side of the tunnel and of the square (odd; default 3) |
+| `/filon fluids on\|off` | Never break a block that holds back lava or water (default on) |
+| `/filon full on\|off` | Stop when the inventory is full (default on) |
+| `/filon autotool on\|off` | Take the hotbar tool that breaks each block best (default **off**: many servers forbid "auto-tool") |
+| `/filon stats` · `/filon stats reset` | What Filon mined since the game started (sessions, blocks, top blocks) |
 | `/filon margin <n>` | Stop when the tool has this much durability left (default 2, 0 = until it breaks) |
 | `/filon food <0-20>` | Stop when the hunger bar drops to this value (default 0 = never) |
 | `/filon list off\|allow\|deny` | Ignore the block list, mine only its blocks, or never mine its blocks |
@@ -202,6 +220,10 @@ file is not valid JSON, Filon says so in the chat and keeps the previous setting
   "shape": "vein",
   "replant": true,
   "queueOnClick": true,
+  "size": 3,
+  "protectFluids": true,
+  "stopWhenFull": true,
+  "autoTool": false,
   "durabilityMargin": 2,
   "protectFloor": true,
   "requireCorrectTool": true,
@@ -223,6 +245,10 @@ file is not valid JSON, Filon says so in the chat and keeps the previous setting
 | `shape` | `vein`, `tunnel`, `corridor`, `stairs_down`, `stairs_up`, `square`, `tree` | What one break mines |
 | `replant` | `true`, `false` | Replant after a harvest |
 | `queueOnClick` | `true`, `false` | A left click during a vein queues the block (`false`: it stops the vein) |
+| `size` | 1, 3, 5, 7, 9 | Side of the tunnel and the square |
+| `protectFluids` | `true`, `false` | Never break a block that holds back lava or water |
+| `stopWhenFull` | `true`, `false` | Stop when the inventory has no free slot |
+| `autoTool` | `true`, `false` | Pick the best hotbar tool for each block (often forbidden on servers) |
 | `durabilityMargin` | 0 or more | Durability left on the tool when the vein stops |
 | `protectFloor` | `true`, `false` | Never break the block under your feet |
 | `requireCorrectTool` | `true`, `false` | No vein (and no block of a shape) when the block would not drop |
@@ -242,10 +268,10 @@ converted to the new names.
 
 | Minecraft | Fabric API | Unit tests | In-game, vanilla server | In-game, Paper | Settings screen |
 |---|---|---|---|---|---|
-| 26.4 | 0.169.3+26.4 | 64 pass | 10 scenes pass | 4 scenes, 0 blocks refused | opens |
-| 26.3 | 0.169.0+26.3 | 64 pass | 10 scenes pass | 4 scenes, 0 blocks refused | opens |
-| 26.2 | 0.161.1+26.2 | 64 pass | 10 scenes pass | 4 scenes, 0 blocks refused | opens |
-| 26.1.2 | 0.155.4+26.1.2 | 64 pass | 10 scenes pass | 4 scenes, 0 blocks refused | opens |
+| 26.4 | 0.169.3+26.4 | 78 pass | 11 scenes pass | 5 scenes, 0 blocks refused | opens (YACL, Cloth Config) |
+| 26.3 | 0.169.0+26.3 | 78 pass | 11 scenes pass | 5 scenes, 0 blocks refused | opens (YACL, Cloth Config) |
+| 26.2 | 0.161.1+26.2 | 78 pass | 11 scenes pass | 5 scenes, 0 blocks refused | opens (YACL, Cloth Config) |
+| 26.1.2 | 0.155.4+26.1.2 | 78 pass | 11 scenes pass | 5 scenes, 0 blocks refused | opens (YACL, Cloth Config) |
 
 - **Client only.** The server only sees ordinary mining packets; the in-game tests check it against a
   vanilla dedicated server without the mod and against Paper.
@@ -259,8 +285,9 @@ converted to the new names.
 
 To the server, Filon looks like a player who mines well: nothing is instant, the packets and the
 break times are the vanilla ones. It sends the packets of left-clicking a block, and for a harvest
-those of right-clicking the farmland and of choosing a hotbar slot. The wheel, the outline and the
-commands never leave your computer. The search only reads blocks your client already knows: on
+those of right-clicking the farmland and of choosing a hotbar slot (the same slot change happens
+with `/filon autotool on`, which is off by default because many servers forbid "auto-tool"). The
+wheel, the queue, the outline and the commands never leave your computer. The search only reads blocks your client already knows: on
 servers with anti-xray, hidden ores are not sent to the client, so Filon cannot see them either.
 
 Some servers forbid this kind of automation all the same. Read the rules or ask the staff before
@@ -329,20 +356,28 @@ scripts/ingame.sh 26.1.2 26.4                   # the same in a headless sway, n
 scripts/paper.sh 26.4                           # the in-game test against a real Paper server
 ./gradlew test runClientGameTest jacocoAllReport   # coverage of both, merged
 ./gradlew jmh                                   # benchmarks
+./gradlew pitest                                # mutation testing of the pure logic
 ```
 
-**Unit and randomised tests** (64 tests). The search, the shapes, the outline, the settings
+**Unit and randomised tests** (78 tests). The search, the shapes, the outline, the settings
 file, the block rules, the commands and the four translation files. On top of examples worked out by
-hand, **16,800 random worlds** from a fixed seed check properties against independent naive
+hand, **17,800 random worlds** from a fixed seed check properties against independent naive
 versions (the outline against a brute-force scan of every grid segment, the search against a
 fixed-point distance computation). A failing case is shrunk block by block to the smallest
 counter-example before it is reported.
+
+**Mutation testing** (PIT). Coverage says which lines run; it does not say whether a test would
+notice a bug there. PIT changes the code on purpose, one small change at a time (a `<` becomes `<=`,
+a `+` a `-`, a return value is replaced…), and runs the tests against each version. On the pure
+logic (search, outline, shapes, settings, block entries): **221 of 231 mutations are caught, test
+strength 97 %**. The 10 left are equivalent changes (the sort order of the outline's edges, a hash
+table's initial size, an early return that already returns an empty list…) or lines no test reaches.
 
 **In-game test.** A real Minecraft client connects to a dedicated server **without the mod** and
 plays these scenes with simulated keys, mouse and wheel. Every check is made **on the server**:
 
 1. hold mode: blocks in reach are mined, blocks out of reach, a neighbouring coal ore and a lone ore
-   are left, and the break time is the normal one;
+   are left, the break time is the normal one, and the arrow points to a block out of reach;
 2. `/filon` commands, toggle mode, a block excluded by id and a block excluded by tag;
 3. no vein without the correct tool, then a vein by hand once the setting is off;
 4. `config/filon.json` edited while playing is reloaded and limits the vein;
@@ -357,18 +392,24 @@ plays these scenes with simulated keys, mouse and wheel. Every check is made **o
 
 10. queue: during an iron vein, a click on a gold vein queues its 3 blocks, a click on a chest is
     refused, everything but the chest is broken on the server; with `/filon queue off`, the click
-    stops the vein.
+    stops the vein;
+11. safety and comfort: an ore holding back lava stays (and so does the lava), a full inventory
+    stops Filon before the next block, a right-click takes a block out of the queue, gravel that
+    falls into a tunnel is mined, `/filon size 5` gives a 5 × 5 square, and with `autotool` a
+    3 × 3 square of dirt and stone is dug with the shovel and the pickaxe in turn, the shovel back in
+    hand at the end.
 
 With `-PwithScreens` (YetAnotherConfigLib) or `-PwithCloth` (Cloth Config, as in Lunar), with Mod Menu,
 one more scene opens the settings screen with `/filon config` and from Mod Menu; with Cloth Config,
 it also saves from the screen and checks that the settings shown are the ones put in use.
 
 **Against Paper.** `scripts/paper.sh` downloads Paper (checksum checked), starts it, and plays a
-vein, a tunnel, a harvest and a queued second vein against it. The test drives Paper over RCON and asks it, block by
+vein, a tunnel, a harvest, a queued second vein, the automatic tool choice and gravel falling into a
+tunnel against it. The test drives Paper over RCON and asks it, block by
 block, what each position holds (`execute if block …`). Paper checks the distance and the break
 time of every block on its side; it refused none.
 
-**Coverage**: 87.4 % of lines, 78.2 % of branches (unit tests and in-game test with the settings screen, merged: JaCoCo also runs inside the game; the CI job without the screen reports about 79 % of lines, since the screen classes are not loaded there).
+**Coverage**: 87.6 % of lines, 78.0 % of branches (unit tests and the in-game test run with each settings screen, YetAnotherConfigLib and Cloth Config, merged: JaCoCo also runs inside the game; a run without any screen library reports less, since the screen classes are not loaded there).
 
 **Speed** (JMH, one thread, Intel Core Ultra 9 290HX):
 

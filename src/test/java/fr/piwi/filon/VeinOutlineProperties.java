@@ -43,6 +43,11 @@ class VeinOutlineProperties {
 				}
 			}
 			assertEquals(6 * cells.size() - 2 * touching, VeinOutline.of(cells).faces().size());
+			// Et chaque face annoncée donne bien sur une case vide, du bon côté.
+			for (VeinOutline.Face face : VeinOutline.of(cells).faces()) {
+				assertTrue(cells.contains(face.pos()));
+				assertFalse(cells.contains(face.pos().relative(face.side())), "face " + face + " collée à un bloc du filon");
+			}
 		});
 	}
 

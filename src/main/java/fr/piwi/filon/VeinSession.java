@@ -15,6 +15,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -24,9 +25,9 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 
 /**
  * Un filon en cours (ou un tunnel, un escalier, une récolte…) : les blocs sont cassés un par un avec les
@@ -39,6 +40,8 @@ import java.util.Map;
 public final class VeinSession {
 	/** Temps d'attente (en ticks) quand plus aucun bloc du filon n'est à portée. */
 	private static final int IDLE_LIMIT = 60;
+	/** Temps laissé au gravier pour retomber dans un tunnel avant de déclarer la forme finie. */
+	private static final int FALL_WAIT = 30;
 	/** Une plante récoltée tous les deux ticks : dix par seconde, le rythme d'un joueur qui balaie le champ. */
 	private static final int HARVEST_PERIOD = 2;
 
@@ -48,8 +51,14 @@ public final class VeinSession {
 	private MiningShape shape;
 	private boolean harvest;
 	private Item tool;
-	/** Position → bloc attendu, dans l'ordre du plan. */
-	private final Map<BlockPos, Block> remaining = new LinkedHashMap<>();
+	/** Les blocs qui restent, chacun avec le bloc qu'on s'attend à y trouver. */
+	private final MiningQueue remaining = new MiningQueue();
+	/** Positions déjà creusées par une forme géométrique : du gravier qui y retombe repart dans la file. */
+	private final Set<BlockPos> mined = new HashSet<>();
+	private int refills;
+	/** Ticks sans rien à faire, file vide : on laisse le temps au gravier de tomber avant de finir. */
+	private int quietTicks;
+	private long startedAt;
 	private BlockPos current;
 	private Block currentBlock;
 	private int ticksOnCurrent;
@@ -80,7 +89,18 @@ public final class VeinSession {
 
 	/** Blocs qui restent à miner, bloc en cours exclu. */
 	Collection<BlockPos> plannedBlocks() {
-		return remaining.keySet();
+		return remaining.positions();
+	}
+
+	/**
+	 * Le bloc de la file le plus proche quand plus rien n'est à portée (le contour montre une flèche vers
+	 * lui), null sinon.
+	 */
+	public BlockPos waitingFor(LocalPlayer player) {
+		if (!isActive() || harvest || current != null || idleTicks == 0 || remaining.isEmpty()) {
+			return null;
+		}
+		return remaining.nearestAnywhere(player.getEyePosition());
 	}
 
 	/** Le bloc en train d'être cassé, null entre deux blocs. */
@@ -111,7 +131,8 @@ public final class VeinSession {
 		}
 		begin(level, player, config, plan, false);
 		broken = 1;
-		FilonClient.say(player, Component.translatable("filon.start", Component.translatable(shape.translationKey()), plan.size() + 1));
+		FilonStats.broke(state.getBlock());
+		FilonClient.say(player, Component.translatable("filon.start", shape.displayName(config.size), plan.size() + 1));
 	}
 
 	/** Clic droit sur une plante mûre, touche armée : on récolte le champ et on replante. */
@@ -131,8 +152,12 @@ public final class VeinSession {
 		this.tool = player.getMainHandItem().getItem();
 		remaining.clear();
 		for (BlockPos pos : plan) {
-			remaining.put(pos.immutable(), level.getBlockState(pos).getBlock());
+			remaining.add(pos, level.getBlockState(pos).getBlock());
 		}
+		mined.clear();
+		refills = 0;
+		quietTicks = 0;
+		startedAt = System.currentTimeMillis();
 		current = null;
 		currentBlock = null;
 		idleTicks = 0;
@@ -245,13 +270,33 @@ public final class VeinSession {
 		plan.addAll(VeinFinder.plan(level, player, origin, state, face, now, filter));
 		int added = 0;
 		for (BlockPos pos : plan) {
-			if (!pos.equals(current) && remaining.putIfAbsent(pos.immutable(), level.getBlockState(pos).getBlock()) == null) {
+			if (!pos.equals(current) && remaining.add(pos, level.getBlockState(pos).getBlock())) {
 				added++;
 			}
 		}
 		idleTicks = 0;
 		queued += added;
 		FilonClient.say(player, Component.translatable("filon.queue.added", added, remainingCount()));
+	}
+
+	/** Appelé au début de Minecraft.startUseItem (clic droit). Renvoie true si le clic a retiré un bloc de la file. */
+	public boolean onStartUseItem(Minecraft mc) {
+		return mc.player != null && mc.level == level && mc.hitResult instanceof BlockHitResult hit
+				&& hit.getType() == HitResult.Type.BLOCK && unqueue(mc.player, hit.getBlockPos());
+	}
+
+	/**
+	 * Clic droit sur un bloc de la file pendant un filon : il en sort ; accroupi, tout son groupe (les
+	 * blocs identiques de la file qui le touchent) en sort. Renvoie true si le clic a servi à ça.
+	 */
+	boolean unqueue(LocalPlayer player, BlockPos pos) {
+		if (!isActive() || harvest || !remaining.contains(pos)) {
+			return false;
+		}
+		int removed = remaining.removeGroup(pos, player.isShiftKeyDown());
+		queued -= Math.min(queued, removed);
+		FilonClient.say(player, Component.translatable("filon.queue.removed", removed, remainingCount()));
+		return true;
 	}
 
 	/** Blocs ajoutés à la file par des clics pendant le filon en cours ou le dernier (pour les tests). */
@@ -275,6 +320,11 @@ public final class VeinSession {
 		if (current != null) {
 			if (!stillThere(current, currentBlock)) {
 				broken++;
+				FilonStats.broke(currentBlock);
+				if (shape.geometric()) {
+					mined.add(current);
+				}
+				quietTicks = 0;
 				current = null;
 			} else if (!player.isWithinBlockInteractionRange(current, 0.5)) {
 				pauseCurrent(gameMode);
@@ -286,17 +336,27 @@ public final class VeinSession {
 		}
 
 		if (current == null) {
-			remaining.entrySet().removeIf(entry -> !stillThere(entry.getKey(), entry.getValue()));
-			BlockPos next = nearestReachable(player);
+			remaining.dropGone(this::stillThere);
+			refill(player);
+			BlockPos next = remaining.nearest(player.getEyePosition(), pos -> player.isWithinBlockInteractionRange(pos, 0.0), pos -> skip(player, pos));
 			if (next == null) {
-				if (remaining.isEmpty() || ++idleTicks > IDLE_LIMIT) {
+				// File vide : on attend un instant le gravier qui tomberait dans le tunnel, puis c'est fini.
+				// Encore des blocs, mais hors de portée : 3 s pour s'approcher (une flèche montre où).
+				boolean waitForFalling = shape.geometric() && ++quietTicks < FALL_WAIT;
+				if ((remaining.isEmpty() && !waitForFalling) || (!remaining.isEmpty() && ++idleTicks > IDLE_LIMIT)) {
 					finish(player, gameMode);
 				}
 				return;
 			}
+			if (inventoryFull(player)) {
+				cancel(player, gameMode, Component.translatable("filon.cancel.full", broken));
+				return;
+			}
 			idleTicks = 0;
 			Block expected = remaining.remove(next);
-			float progress = level.getBlockState(next).getDestroyProgress(player, level, next);
+			BlockState state = level.getBlockState(next);
+			chooseTool(player, state);
+			float progress = state.getDestroyProgress(player, level, next);
 			if (progress <= 0) {
 				left++;
 				return;
@@ -314,6 +374,72 @@ public final class VeinSession {
 			left++;
 			current = null;
 		}
+	}
+
+	/** Un bloc de la file qu'on laisse en place pour l'instant (pas une fin de filon). */
+	private boolean skip(LocalPlayer player, BlockPos pos) {
+		if (config.protectFloor && supportsPlayer(player, pos)) {
+			return true;
+		}
+		// Ne jamais ouvrir un passage à la lave ou à l'eau (elle a pu couler depuis le plan).
+		return config.protectFluids && VeinFinder.holdsFluid(level, pos);
+	}
+
+	/** Du gravier, du sable… retombé dans un trou déjà creusé par la forme repart dans la file. */
+	private void refill(LocalPlayer player) {
+		if (mined.isEmpty() || refills >= config.maxBlocks) {
+			return;
+		}
+		BlockFilter filter = FilonClient.filter();
+		for (BlockPos pos : mined) {
+			BlockState state = level.getBlockState(pos);
+			if (state.getBlock() instanceof FallingBlock && !remaining.contains(pos) && VeinFinder.mineable(level, player, pos, config, filter)) {
+				remaining.put(pos, state.getBlock());
+				refills++;
+				quietTicks = 0;
+			}
+		}
+	}
+
+	/** Plus aucune case libre : ce qui tomberait du prochain bloc resterait par terre. */
+	private boolean inventoryFull(LocalPlayer player) {
+		return config.stopWhenFull && player.getInventory().getFreeSlot() < 0;
+	}
+
+	/**
+	 * Choix automatique de l'outil (réglage autoTool, désactivé par défaut) : la case de la barre qui
+	 * fait tomber le bloc et le casse le plus vite. La case d'origine revient à la fin du filon.
+	 */
+	private void chooseTool(LocalPlayer player, BlockState state) {
+		if (!config.autoTool) {
+			return;
+		}
+		Inventory inventory = player.getInventory();
+		int selected = inventory.getSelectedSlot();
+		int best = selected;
+		float bestSpeed = usable(inventory.getItem(selected), state) ? inventory.getItem(selected).getDestroySpeed(state) : -1;
+		for (int slot = 0; slot < Inventory.SELECTION_SIZE; slot++) {
+			ItemStack stack = inventory.getItem(slot);
+			if (usable(stack, state) && stack.getDestroySpeed(state) > bestSpeed) {
+				best = slot;
+				bestSpeed = stack.getDestroySpeed(state);
+			}
+		}
+		if (best != selected) {
+			if (restoreSlot < 0) {
+				restoreSlot = selected;
+			}
+			inventory.setSelectedSlot(best);
+			tool = inventory.getItem(best).getItem();
+		}
+	}
+
+	/** Cet objet fait tomber le bloc et n'est pas au bord de la casse. */
+	private boolean usable(ItemStack stack, BlockState state) {
+		if (stack.isDamageableItem() && stack.getMaxDamage() - stack.getDamageValue() <= config.durabilityMargin) {
+			return false;
+		}
+		return !state.requiresCorrectToolForDrops() || stack.isCorrectToolForDrops(state);
 	}
 
 	// ------------------------------------------------------------------ récolte
@@ -340,12 +466,18 @@ public final class VeinSession {
 				replants.add(pending);
 			}
 		}
-		remaining.entrySet().removeIf(entry -> !stillThere(entry.getKey(), entry.getValue()) || !VeinFinder.matureCrop(level.getBlockState(entry.getKey())));
-		BlockPos next = nearestReachable(player, config.replant);
+		remaining.dropGone((pos, crop) -> stillThere(pos, crop) && VeinFinder.matureCrop(level.getBlockState(pos)));
+		BlockPos next = remaining.nearest(player.getEyePosition(),
+				pos -> player.isWithinBlockInteractionRange(pos, 0.0) && (!config.replant || player.isWithinBlockInteractionRange(pos.below(), 0.0)),
+				pos -> false);
 		if (next == null) {
 			if ((remaining.isEmpty() && replants.isEmpty()) || ++idleTicks > IDLE_LIMIT) {
 				finish(player, gameMode);
 			}
+			return;
+		}
+		if (inventoryFull(player)) {
+			cancel(player, gameMode, Component.translatable("filon.cancel.full", broken));
 			return;
 		}
 		idleTicks = 0;
@@ -355,6 +487,7 @@ public final class VeinSession {
 		Compat.afterMiningTick(level, player, next, face);
 		if (!stillThere(next, crop)) {
 			broken++;
+			FilonStats.broke(crop);
 			if (config.replant) {
 				replants.add(new Replant(next, crop.asItem()));
 			}
@@ -425,34 +558,6 @@ public final class VeinSession {
 		return Direction.getApproximateNearest(player.getEyePosition().subtract(Vec3.atCenterOf(pos)));
 	}
 
-	private BlockPos nearestReachable(LocalPlayer player) {
-		return nearestReachable(player, false);
-	}
-
-	/**
-	 * Le bloc prévu le plus proche à portée. Pour une récolte qui replante, la terre dessous doit l'être
-	 * aussi : on ne cueille pas une plante qu'on ne pourrait pas resemer d'ici.
-	 */
-	private BlockPos nearestReachable(LocalPlayer player, boolean soilInReach) {
-		Vec3 eye = player.getEyePosition();
-		BlockPos best = null;
-		double bestDistance = Double.MAX_VALUE;
-		for (BlockPos pos : remaining.keySet()) {
-			if (!player.isWithinBlockInteractionRange(pos, 0.0) || (soilInReach && !player.isWithinBlockInteractionRange(pos.below(), 0.0))) {
-				continue;
-			}
-			if (config.protectFloor && supportsPlayer(player, pos)) {
-				continue;
-			}
-			double distance = Vec3.atCenterOf(pos).distanceToSqr(eye);
-			if (distance < bestDistance) {
-				bestDistance = distance;
-				best = pos;
-			}
-		}
-		return best;
-	}
-
 	private static boolean supportsPlayer(LocalPlayer player, BlockPos pos) {
 		return pos.getY() < player.getY() && new AABB(pos).intersects(player.getBoundingBox().move(0, -0.5, 0));
 	}
@@ -470,21 +575,25 @@ public final class VeinSession {
 			gameMode.stopDestroyBlock();
 		}
 		left += remaining.size();
+		long seconds = Math.max(1, (System.currentTimeMillis() - startedAt + 500) / 1000);
 		Component message;
 		if (harvest) {
 			message = Component.translatable("filon.harvest.done", broken, replanted);
 		} else if (left == 0) {
-			message = Component.translatable("filon.done", broken);
+			message = Component.translatable("filon.done", broken, seconds);
 		} else {
-			message = Component.translatable("filon.done.partial", broken, left);
+			message = Component.translatable("filon.done.partial", broken, left, seconds);
 		}
 		FilonClient.say(player, message);
+		FilonStats.session(harvest ? "harvest" : shape.id(), broken, left, replanted, seconds, "done");
 		reset(player);
 	}
 
 	private void cancel(LocalPlayer player, MultiPlayerGameMode gameMode, Component message) {
 		gameMode.stopDestroyBlock();
 		FilonClient.say(player, message);
+		long seconds = Math.max(1, (System.currentTimeMillis() - startedAt + 500) / 1000);
+		FilonStats.session(harvest ? "harvest" : shape.id(), broken, remaining.size(), replanted, seconds, "stopped");
 		reset(player);
 	}
 
@@ -500,6 +609,7 @@ public final class VeinSession {
 		current = null;
 		currentBlock = null;
 		remaining.clear();
+		mined.clear();
 		replants.clear();
 	}
 }

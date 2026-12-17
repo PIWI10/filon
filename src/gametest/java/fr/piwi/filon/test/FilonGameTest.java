@@ -80,6 +80,8 @@ public class FilonGameTest implements FabricClientGameTest {
 			harvestAndReplant();
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
 			clickQueuesAnotherVein();
+			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
+			safetyAndComfort();
 			settingsScreen();
 			ctx.runOnClient(mc -> FilonClient.store().set(new FilonConfig()));
 			wallOfDiamonds();
@@ -397,6 +399,140 @@ public class FilonGameTest implements FabricClientGameTest {
 		FilonClient.LOGGER.info("[test] OK scène 11 : un clic pendant le filon a ajouté le filon d'or ({} blocs) à la file, le coffre refusé, tout cassé côté serveur ; queue off : le clic arrête", gold.size());
 	}
 
+	// ------------------------------------------------------------------ scène 12 : sécurité et confort
+
+	/**
+	 * La lave reste derrière son bloc, l'inventaire plein arrête Filon, un clic droit retire un bloc de
+	 * la file, le gravier retombé dans un tunnel est miné, le carré prend la taille réglée, et l'outil se
+	 * choisit tout seul quand on le demande.
+	 */
+	private void safetyAndComfort() {
+		List<String> errors = new ArrayList<>();
+
+		// a. Lave : le minerai qui la retient reste, le reste du filon part.
+		arena();
+		server.runCommand("fill 1 101 4 2 103 6 stone");
+		BlockPos lava = new BlockPos(2, 102, 5);
+		server.runCommand(setblock(lava, "lava"));
+		BlockPos holding = new BlockPos(3, 102, 5);
+		List<BlockPos> free = List.of(new BlockPos(3, 101, 5), new BlockPos(4, 101, 6));
+		BlockPos start = new BlockPos(3, 100, 5);
+		for (BlockPos pos : concat(free, List.of(holding, start))) server.runCommand(setblock(pos, "iron_ore"));
+		equip("iron_pickaxe");
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		breakBlock(start);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 1200);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(20);
+		Map<BlockPos, Block> a = onServer(concat(free, List.of(holding, lava, new BlockPos(3, 101, 5))));
+		for (BlockPos pos : free) if (a.get(pos) != Blocks.AIR) errors.add("lave : " + pos + " devait être miné");
+		if (a.get(holding) != Blocks.IRON_ORE) errors.add("lave : le minerai qui retient la lave a été cassé");
+
+		// b. Inventaire plein : Filon s'arrête avant de casser le bloc suivant.
+		arena();
+		List<BlockPos> column = List.of(LOW, MIDDLE, HIGH, HIGH.above());
+		for (BlockPos pos : column) server.runCommand(setblock(pos, "iron_ore"));
+		server.runCommand("clear @a");
+		server.runCommand("item replace entity @a hotbar.0 with iron_pickaxe");
+		for (int i = 1; i < 9; i++) server.runCommand("item replace entity @a hotbar." + i + " with cobblestone 64");
+		for (int i = 0; i < 27; i++) server.runCommand("item replace entity @a inventory." + i + " with cobblestone 64");
+		ctx.waitTicks(20);
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		breakBlock(MIDDLE);
+		ctx.waitTicks(40);
+		boolean stillMining = ctx.computeOnClient(mc -> FilonClient.session().isActive());
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		long left = onServer(List.of(LOW, HIGH, HIGH.above())).values().stream().filter(block -> block == Blocks.IRON_ORE).count();
+		if (stillMining || left != 3) errors.add("inventaire plein : Filon devait s'arrêter tout de suite (" + left + " minerais restés sur 3)");
+
+		// c. Clic droit sur un bloc de la file : il en sort, il reste en place.
+		arena();
+		List<BlockPos> iron = List.of(new BlockPos(3, 100, 5), new BlockPos(3, 101, 5), new BlockPos(3, 102, 5), new BlockPos(4, 102, 6));
+		List<BlockPos> gold = List.of(new BlockPos(0, 100, 5), new BlockPos(0, 101, 5), new BlockPos(0, 102, 5));
+		for (BlockPos pos : iron) server.runCommand(setblock(pos, "iron_ore"));
+		for (BlockPos pos : gold) server.runCommand(setblock(pos, "gold_ore"));
+		equip("iron_pickaxe");
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		breakBlock(iron.get(1));
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 40);
+		aim(gold.get(1));
+		ctx.getInput().pressKey(options -> options.keyAttack);
+		ctx.waitTicks(3);
+		aim(gold.get(1));
+		ctx.getInput().pressKey(options -> options.keyUse);
+		ctx.waitTicks(3);
+		int queued = ctx.computeOnClient(mc -> FilonClient.session().queued());
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2400);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(20);
+		Map<BlockPos, Block> c = onServer(gold);
+		if (queued != 2) errors.add("clic droit : la file devait garder 2 blocs d'or, pas " + queued);
+		if (c.get(gold.get(1)) != Blocks.GOLD_ORE) errors.add("clic droit : le bloc retiré de la file a été cassé");
+		if (c.get(gold.get(0)) != Blocks.AIR || c.get(gold.get(2)) != Blocks.AIR) errors.add("clic droit : les autres blocs d'or devaient être minés");
+
+		// d. Gravier au-dessus d'un tunnel : il retombe dans le trou et repart dans la file.
+		arena();
+		server.runCommand("fill -3 100 6 9 104 10 stone");
+		List<BlockPos> gravel = List.of(new BlockPos(3, 103, 6), new BlockPos(3, 104, 6));
+		for (BlockPos pos : gravel) server.runCommand(setblock(pos, "gravel"));
+		equip("iron_pickaxe");
+		command("filon shape tunnel");
+		command("filon max 9");
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		breakBlock(new BlockPos(3, 101, 6));
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 40);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2400);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(30);
+		List<BlockPos> layer = new ArrayList<>();
+		for (int x = 2; x <= 4; x++) for (int y = 100; y <= 102; y++) layer.add(new BlockPos(x, y, 6));
+		Map<BlockPos, Block> d = onServer(concat(layer, gravel));
+		for (BlockPos pos : concat(layer, gravel)) {
+			if (d.get(pos) != Blocks.AIR) errors.add("gravier : " + pos + " devait être vide (serveur : " + d.get(pos) + ")");
+		}
+
+		// e. Carré 5 × 5 : l'aperçu compte 25 blocs.
+		arena();
+		server.runCommand("fill -3 98 6 9 104 7 stone");
+		command("filon shape square");
+		command("filon size 5");
+		command("filon max 64");
+		aim(new BlockPos(3, 101, 6));
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		ctx.waitTicks(15);
+		int preview = ctx.computeOnClient(mc -> FilonClient.previewCount());
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		if (preview != 25) errors.add("taille 5 : le carré devait compter 25 blocs, pas " + preview);
+
+		// f. Choix de l'outil : pelle pour la terre, pioche pour la pierre, et la case d'origine revient.
+		arena();
+		server.runCommand("fill -3 100 6 9 104 7 stone");
+		server.runCommand("fill 3 100 6 3 102 6 dirt");
+		server.runCommand("clear @a");
+		server.runCommand("item replace entity @a hotbar.0 with iron_shovel");
+		server.runCommand("item replace entity @a hotbar.1 with iron_pickaxe");
+		command("filon shape square");
+		command("filon size 3");
+		command("filon autotool on");
+		ctx.waitTicks(20);
+		ctx.getInput().holdKey(FilonClient.veinKey());
+		breakBlock(new BlockPos(3, 101, 6));
+		ctx.waitFor(mc -> FilonClient.session().isActive(), 40);
+		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2400);
+		ctx.getInput().releaseKey(FilonClient.veinKey());
+		ctx.waitTicks(20);
+		List<BlockPos> square = new ArrayList<>();
+		for (int x = 2; x <= 4; x++) for (int y = 100; y <= 102; y++) square.add(new BlockPos(x, y, 6));
+		Map<BlockPos, Block> f = onServer(square);
+		for (BlockPos pos : square) if (f.get(pos) != Blocks.AIR) errors.add("outil auto : " + pos + " devait être miné (serveur : " + f.get(pos) + ")");
+		int slot = ctx.computeOnClient(mc -> mc.player.getInventory().getSelectedSlot());
+		if (slot != 0) errors.add("outil auto : la pelle (case 0) devait revenir en main, case " + slot);
+		command("filon autotool off");
+
+		check(errors.isEmpty(), "sécurité et confort : " + String.join(" ; ", errors));
+		FilonClient.LOGGER.info("[test] OK scène 12 : lave retenue, arrêt inventaire plein, clic droit retire de la file, gravier retombé miné, carré 5×5, outil choisi tout seul");
+	}
+
 	// ------------------------------------------------------------------ scène 10 : écran de réglages
 
 	/**
@@ -534,6 +670,11 @@ public class FilonGameTest implements FabricClientGameTest {
 		long start = ctx.computeOnClient(mc -> mc.level.getGameTime());
 		ctx.getInput().holdKey(options -> options.keyAttack);
 		ctx.waitFor(mc -> FilonClient.session().isActive(), 200);
+		// Les blocs à portée cassés, il reste ceux hors de portée : la flèche montre le plus proche.
+		ctx.waitFor(mc -> {
+			BlockPos target = FilonClient.session().waitingFor(mc.player);
+			return target != null && outOfReach.contains(target);
+		}, 2000);
 		ctx.waitFor(mc -> !FilonClient.session().isActive(), 2000);
 		long ticks = ctx.computeOnClient(mc -> mc.level.getGameTime()) - start;
 		ctx.getInput().releaseKey(options -> options.keyAttack);

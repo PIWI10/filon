@@ -2,6 +2,7 @@ package fr.piwi.filon;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.CropBlock;
@@ -34,7 +35,7 @@ public final class VeinFinder {
 		if (state.isAir() || !filter.allows(state)) {
 			return false;
 		}
-		if (config.requireCorrectTool && !player.hasCorrectToolForDrops(state)) {
+		if (config.requireCorrectTool && !canDrop(player, state, config)) {
 			return false;
 		}
 		return config.minFood == 0 || player.getFoodData().getFoodLevel() > config.minFood;
@@ -53,7 +54,47 @@ public final class VeinFinder {
 		if (state.isAir() || state.liquid() || state.hasBlockEntity() || state.getDestroySpeed(level, pos) < 0 || !filter.allows(state)) {
 			return false;
 		}
-		return !config.requireCorrectTool || player.hasCorrectToolForDrops(state);
+		if (config.protectFluids && holdsFluid(level, pos)) {
+			return false;
+		}
+		return !config.requireCorrectTool || canDrop(player, state, config);
+	}
+
+	/**
+	 * Casser ce bloc ouvrirait-il un passage à un liquide ? Oui s'il est lui-même gorgé d'eau, ou si de
+	 * la lave ou de l'eau le touche sur un côté ou par-dessus (par-dessous, elle ne monte pas).
+	 */
+	public static boolean holdsFluid(Level level, BlockPos pos) {
+		if (!level.getFluidState(pos).isEmpty()) {
+			return true;
+		}
+		for (Direction side : FLUID_SIDES) {
+			BlockPos next = pos.relative(side);
+			if (level.isLoaded(next) && !level.getFluidState(next).isEmpty()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static final Direction[] FLUID_SIDES = {Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST, Direction.UP};
+
+	/**
+	 * L'outil en main fait-il tomber ce bloc ? Avec le choix automatique de l'outil, n'importe quel outil
+	 * de la barre compte, puisque Filon le prendra.
+	 */
+	public static boolean canDrop(Player player, BlockState state, FilonConfig config) {
+		if (player.hasCorrectToolForDrops(state)) {
+			return true;
+		}
+		if (config.autoTool) {
+			for (int slot = 0; slot < Inventory.SELECTION_SIZE; slot++) {
+				if (player.getInventory().getItem(slot).isCorrectToolForDrops(state)) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/** Positions du filon, hors bloc de départ, dans la limite de {@code maxBlocks - 1} blocs. */
@@ -63,7 +104,7 @@ public final class VeinFinder {
 
 	/** Ce que mine la forme des réglages quand on casse {@code origin} par sa face {@code face}, bloc de départ exclu. */
 	public static List<BlockPos> plan(Level level, Player player, BlockPos origin, BlockState originState, Direction face, FilonConfig config, BlockFilter filter) {
-		ShapePlanner.Hit hit = new ShapePlanner.Hit(origin, face, player.getDirection(), player.blockPosition().getY(), config.maxBlocks, config.diagonals);
+		ShapePlanner.Hit hit = new ShapePlanner.Hit(origin, face, player.getDirection(), player.blockPosition().getY(), config.maxBlocks, config.diagonals, config.size);
 		return ShapePlanner.plan(config.shape, hit,
 				pos -> mineable(level, player, pos, config, filter),
 				pos -> sameKindAt(level, pos, originState, config, filter));
@@ -74,7 +115,8 @@ public final class VeinFinder {
 			return false;
 		}
 		BlockState state = level.getBlockState(pos);
-		return sameKind(originState, state, config.oreVariants) && filter.allows(state) && state.getDestroySpeed(level, pos) >= 0;
+		return sameKind(originState, state, config.oreVariants) && filter.allows(state) && state.getDestroySpeed(level, pos) >= 0
+				&& !(config.protectFluids && holdsFluid(level, pos));
 	}
 
 	// ------------------------------------------------------------------ récolte

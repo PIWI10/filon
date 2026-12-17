@@ -1,5 +1,6 @@
 package fr.piwi.filon;
 
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
@@ -53,6 +54,20 @@ final class VeinHighlight {
 		if (current != null) {
 			Gizmos.cuboid(current, (float) FACE_OFFSET * 2, GizmoStyle.strokeAndFill(CURRENT_COLOR, LINE_WIDTH, (FILL_ALPHA << 24) | (CURRENT_COLOR & 0xFFFFFF)));
 		}
+	}
+
+	/**
+	 * Plus rien n'est à portée : une flèche part du joueur vers le bloc de la file le plus proche, pour
+	 * montrer où avancer. Elle s'arrête à trois blocs du joueur.
+	 */
+	void arrow(LocalPlayer player, BlockPos target, int rgb) {
+		Vec3 from = player.position().add(0, 1.0, 0);
+		Vec3 toward = Vec3.atCenterOf(target).subtract(from);
+		double length = Math.min(3.0, toward.length());
+		if (length < 0.5) {
+			return;
+		}
+		Gizmos.arrow(from, from.add(toward.normalize().scale(length)), 0xFF000000 | (rgb & 0xFFFFFF), LINE_WIDTH * 1.5F);
 	}
 
 	void clear() {

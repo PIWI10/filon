@@ -22,6 +22,17 @@ public abstract class MinecraftMixin {
 		}
 	}
 
+	/**
+	 * Pendant un filon, un clic droit sur un bloc de la file l'en retire. Pris avant le jeu, qui ignore le
+	 * clic droit tant qu'un bloc est en train d'être cassé.
+	 */
+	@Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
+	private void filon$startUseItem(CallbackInfo ci) {
+		if (FilonClient.session().onStartUseItem((Minecraft) (Object) this)) {
+			ci.cancel();
+		}
+	}
+
 	@Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true)
 	private void filon$continueAttack(boolean leftClick, CallbackInfo ci) {
 		if (FilonClient.session().onContinueAttack((Minecraft) (Object) this)) {

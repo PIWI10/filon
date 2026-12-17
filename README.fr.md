@@ -23,11 +23,15 @@ serveur Paper accepte chacun de ses blocs (c'est testé, voir [Tests](#tests)).
 ## Ce qu'il fait
 
 - **Minage en filon** : tiens la touche, casse un bloc, le reste du filon suit, le plus proche d'abord.
-- **Formes** : molette, touche tenue, pour passer à un tunnel 3 × 3, un couloir 1 × 2, un escalier
-  qui descend ou qui monte, un carré 3 × 3, ou un arbre. Un tunnel contourne les coffres au lieu de
-  les casser.
+- **Formes** : molette, touche tenue, pour passer à un tunnel, un couloir 1 × 2, un escalier qui
+  descend ou qui monte, un carré (tunnel et carré de 1 × 1 à 9 × 9), ou un arbre. Un tunnel contourne
+  les coffres au lieu de les casser, et le gravier qui y retombe est miné aussi.
 - **File d'attente** : pendant qu'un filon est miné, clique sur d'autres blocs : chacun (avec son
-  filon, ou son tunnel…) rejoint la file au lieu d'arrêter Filon. Tu désignes, Filon mine.
+  filon, ou son tunnel…) rejoint la file au lieu d'arrêter Filon. Un clic droit sur un bloc de la file
+  l'en retire. Tu désignes, Filon mine.
+- **Sûr** : ne libère jamais la lave ni l'eau, s'arrête quand l'inventaire est plein au lieu de
+  laisser les minerais par terre, ne casse jamais le bloc sous tes pieds, ni les coffres et autres
+  conteneurs.
 - **Récolte** : clic droit sur une plante mûre, touche tenue : le champ mûr est cueilli puis
   replanté avec les graines de ta barre d'outils.
 - **Contour** : le filon visé est entouré dans le monde avant de le casser, puis les blocs qui
@@ -35,6 +39,7 @@ serveur Paper accepte chacun de ses blocs (c'est testé, voir [Tests](#tests)).
 - **Réglages** : `/filon` en jeu, un écran de réglages (YetAnotherConfigLib ou Cloth Config, depuis Mod
   Menu, `/filon config` ou une touche au choix), ou
   `config/filon.json`, relu dès que tu l'enregistres.
+- **Statistiques** : `/filon stats`, et un journal de chaque session dans `config/filon/sessions.jsonl`.
 - En français, anglais, allemand et espagnol.
 
 
@@ -86,10 +91,18 @@ tourne déjà.
   fois : Filon et tes propres clics ne peuvent pas casser au même moment, et comme ça ils ne se
   disputent jamais la pioche. Les blocs qui contiennent quelque chose (coffres…) ne sont jamais
   ajoutés. `/filon queue off` remet l'ancien comportement : un clic gauche arrête le filon.
+- **Clic droit sur un bloc de la file** (entouré) pour l'en retirer ; accroupi, tout son groupe (les
+  blocs identiques de la file qui le touchent) en sort.
 - **Pour arrêter** : un nouvel appui sur la touche Filon.
 - Il s'arrête aussi quand tu changes d'outil, quand l'outil n'a plus que 2 de durabilité, ou quand tu
   as trop faim (si tu as fixé une limite). Il se met en pause quand un menu est ouvert ou que tu manges.
-- Il ne casse jamais le bloc sur lequel tu te tiens.
+- Il ne casse jamais le bloc sur lequel tu te tiens, ni un bloc qui retient de la **lave ou de l'eau**
+  (sur ses côtés ou par-dessus) : pas d'inondation, pas de lave qui te coule dessus. `/filon fluids off`
+  pour l'autoriser.
+- Il s'arrête quand ton **inventaire est plein** (plus aucune case libre), au lieu de laisser les
+  objets par terre. `/filon full off` pour continuer quand même.
+- Quand plus rien n'est à portée, une **flèche** montre le bloc de la file le plus proche : approche-toi
+  et il continue (au bout de 3 s sans t'approcher, il s'arrête).
 - Aucun filon ne démarre si l'outil en main ne fait pas tomber le bloc (un minerai à la main, par
   exemple) : rien n'est gâché.
 - Tu préfères appuyer une fois plutôt que tenir ? `/filon mode toggle` fait de la touche un interrupteur.
@@ -103,15 +116,15 @@ d'outils), et la barre d'action dit laquelle. `/filon shape <nom>` fait pareil.
 | Forme | Ce que mine un coup |
 |---|---|
 | `vein` | les blocs identiques qui se touchent (par défaut) |
-| `tunnel` | 3 × 3, qui s'enfonce dans la face frappée (vers le bas si tu frappes le dessus) |
+| `tunnel` | 3 × 3 (ou la taille réglée par `/filon size`), qui s'enfonce dans la face frappée (vers le bas si tu frappes le dessus) |
 | `corridor` | 1 de large × 2 de haut, à ta hauteur |
 | `stairs_down` / `stairs_up` | un escalier d'un bloc de large, trois de haut, dans la direction où tu regardes |
-| `square` | une seule couche de 3 × 3 |
+| `square` | une seule couche de 3 × 3 (ou la taille réglée par `/filon size`) |
 | `tree` | les bûches de la même essence, à hauteur de la coupe ou au-dessus, à 6 blocs au plus : la souche et une maison en rondins à côté restent |
 
 Les formes ne cassent jamais l'air, les liquides, les blocs incassables, ni les blocs qui contiennent
 quelque chose (coffres, fourneaux, panneaux…). La liste de blocs et la règle de l'outil adapté
-s'appliquent aussi. L'arbre est abattu aussi loin que porte ton bras : un tronc très haut demande une
+s'appliquent aussi. Le gravier ou le sable qui retombe dans un tunnel creusé est miné aussi. L'arbre est abattu aussi loin que porte ton bras : un tronc très haut demande une
 seconde coupe plus haut.
 
 ### Récolte
@@ -144,6 +157,11 @@ quel serveur et rien ne lui est envoyé.
 | `/filon highlight on\|off` | Entourer le filon dans le monde (activé par défaut) |
 | `/filon color <#RRVVBB>` | Couleur du contour (`#4FD8FF` par défaut) |
 | `/filon replant on\|off` | Replanter après une récolte (activé par défaut) |
+| `/filon size <1-9>` | Côté du tunnel et du carré (impair ; 3 par défaut) |
+| `/filon fluids on\|off` | Ne jamais casser un bloc qui retient lave ou eau (activé par défaut) |
+| `/filon full on\|off` | S'arrêter quand l'inventaire est plein (activé par défaut) |
+| `/filon autotool on\|off` | Prendre dans la barre l'outil qui casse le mieux chaque bloc (**désactivé** par défaut : beaucoup de serveurs interdisent l'« auto-tool ») |
+| `/filon stats` · `/filon stats reset` | Ce que Filon a miné depuis le lancement du jeu (sessions, blocs, blocs les plus minés) |
 | `/filon queue on\|off` | Un clic gauche pendant un filon met le bloc dans la file, ou arrête le filon (par défaut : la file) |
 | `/filon margin <n>` | S'arrêter quand l'outil n'a plus que cette durabilité (2 par défaut, 0 = jusqu'à la casse) |
 | `/filon food <0-20>` | S'arrêter quand la faim descend à cette valeur (0 par défaut = jamais) |
@@ -177,6 +195,10 @@ S'il n'est pas un JSON valide, Filon le dit dans le tchat et garde les réglages
   "shape": "vein",
   "replant": true,
   "queueOnClick": true,
+  "size": 3,
+  "protectFluids": true,
+  "stopWhenFull": true,
+  "autoTool": false,
   "durabilityMargin": 2,
   "protectFloor": true,
   "requireCorrectTool": true,
@@ -197,6 +219,10 @@ S'il n'est pas un JSON valide, Filon le dit dans le tchat et garde les réglages
 | `mode` | `hold`, `toggle` | Comment la touche arme le minage |
 | `shape` | `vein`, `tunnel`, `corridor`, `stairs_down`, `stairs_up`, `square`, `tree` | Ce que mine un coup |
 | `replant` | `true`, `false` | Replanter après une récolte |
+| `size` | 1, 3, 5, 7, 9 | Côté du tunnel et du carré |
+| `protectFluids` | `true`, `false` | Ne jamais casser un bloc qui retient lave ou eau |
+| `stopWhenFull` | `true`, `false` | S'arrêter quand l'inventaire n'a plus de case libre |
+| `autoTool` | `true`, `false` | Prendre le meilleur outil de la barre pour chaque bloc (souvent interdit sur les serveurs) |
 | `queueOnClick` | `true`, `false` | Un clic gauche pendant un filon met le bloc dans la file (`false` : il arrête le filon) |
 | `durabilityMargin` | 0 ou plus | Durabilité laissée à l'outil quand le filon s'arrête |
 | `protectFloor` | `true`, `false` | Ne jamais casser le bloc sous tes pieds |
@@ -217,10 +243,10 @@ aux nouveaux noms.
 
 | Minecraft | Fabric API | Tests unitaires | En jeu, serveur vanilla | En jeu, Paper | Écran de réglages |
 |---|---|---|---|---|---|
-| 26.4 | 0.169.3+26.4 | 64 réussis | 10 scènes réussies | 4 scènes, 0 bloc refusé | s'ouvre |
-| 26.3 | 0.169.0+26.3 | 64 réussis | 10 scènes réussies | 4 scènes, 0 bloc refusé | s'ouvre |
-| 26.2 | 0.161.1+26.2 | 64 réussis | 10 scènes réussies | 4 scènes, 0 bloc refusé | s'ouvre |
-| 26.1.2 | 0.155.4+26.1.2 | 64 réussis | 10 scènes réussies | 4 scènes, 0 bloc refusé | s'ouvre |
+| 26.4 | 0.169.3+26.4 | 78 réussis | 11 scènes réussies | 5 scènes, 0 bloc refusé | s'ouvre (YACL, Cloth Config) |
+| 26.3 | 0.169.0+26.3 | 78 réussis | 11 scènes réussies | 5 scènes, 0 bloc refusé | s'ouvre (YACL, Cloth Config) |
+| 26.2 | 0.161.1+26.2 | 78 réussis | 11 scènes réussies | 5 scènes, 0 bloc refusé | s'ouvre (YACL, Cloth Config) |
+| 26.1.2 | 0.155.4+26.1.2 | 78 réussis | 11 scènes réussies | 5 scènes, 0 bloc refusé | s'ouvre (YACL, Cloth Config) |
 
 - **Côté client seulement.** Le serveur ne voit que des paquets de minage ordinaires ; les tests en jeu
   le vérifient contre un serveur dédié vanilla sans le mod et contre Paper.
@@ -234,8 +260,10 @@ aux nouveaux noms.
 
 Pour le serveur, Filon ressemble à un joueur qui mine bien : rien n'est instantané, les paquets et les
 temps de cassage sont ceux du jeu. Il envoie les paquets d'un clic gauche sur un bloc, et pour une
-récolte ceux d'un clic droit sur la terre labourée et du choix d'une case de la barre d'outils. La
-molette, le contour et les commandes ne quittent jamais ton ordinateur. La recherche ne lit que les
+récolte ceux d'un clic droit sur la terre labourée et du choix d'une case de la barre d'outils (le
+même changement de case a lieu avec `/filon autotool on`, désactivé par défaut parce que beaucoup de
+serveurs interdisent l'« auto-tool »). La molette, la file, le contour et les commandes ne quittent
+jamais ton ordinateur. La recherche ne lit que les
 blocs que ton client connaît déjà : sur un serveur avec un anti-xray, les minerais cachés ne sont pas
 envoyés au client, donc Filon ne les voit pas non plus.
 
@@ -303,21 +331,30 @@ Les jars sont écrits dans `build/libs/filon-<version>+mc<minecraft>.jar`.
 scripts/ingame.sh 26.1.2 26.4                   # pareil dans un sway sans écran, aucune fenêtre sur ton bureau
 scripts/paper.sh 26.4                           # le test en jeu contre un vrai serveur Paper
 ./gradlew test runClientGameTest jacocoAllReport   # couverture des deux, fusionnée
+./gradlew pitest                                # tests de mutation de la logique pure
 ./gradlew jmh                                   # mesures de vitesse
 ```
 
-**Tests unitaires et aléatoires** (64 tests). La recherche, les formes, le contour, le fichier
+**Tests unitaires et aléatoires** (78 tests). La recherche, les formes, le contour, le fichier
 de réglages, les règles de blocs, les commandes et les quatre fichiers de traduction. En plus
-d'exemples calculés à la main, **16 800 mondes tirés au hasard** (graine fixe) vérifient des
+d'exemples calculés à la main, **17 800 mondes tirés au hasard** (graine fixe) vérifient des
 propriétés contre des versions naïves indépendantes (le contour contre un balayage de chaque segment
 de la grille, la recherche contre un calcul de distances par point fixe). Un cas qui échoue est réduit
 bloc par bloc jusqu'au plus petit contre-exemple avant d'être affiché.
+
+**Tests de mutation** (PIT). La couverture dit quelles lignes tournent ; elle ne dit pas si un test
+remarquerait un bug à cet endroit. PIT modifie le code exprès, un petit changement à la fois (un `<`
+devient `<=`, un `+` un `-`, une valeur rendue est remplacée…), et relance les tests contre chaque
+version. Sur la logique pure (recherche, contour, formes, réglages, entrées de blocs) : **221
+mutations sur 231 sont attrapées, solidité des tests 97 %**. Les 10 restantes sont des changements
+sans effet (l'ordre de tri des arêtes du contour, la taille initiale d'une table, un retour anticipé
+qui rend déjà une liste vide…) ou des lignes qu'aucun test n'atteint.
 
 **Test en jeu.** Un vrai client Minecraft se connecte à un serveur dédié **sans le mod** et joue ces
 scènes avec touches, souris et molette simulées. Chaque vérification est faite **sur le serveur** :
 
 1. mode maintenu : les blocs à portée sont minés, ceux hors de portée, un charbon voisin et un
-   minerai isolé restent, et le temps de cassage est le normal ;
+   minerai isolé restent, le temps de cassage est le normal, et la flèche montre un bloc hors de portée ;
 2. commandes `/filon`, mode bascule, un bloc exclu par identifiant et un par tag ;
 3. pas de filon sans l'outil adapté, puis un filon à la main une fois le réglage coupé ;
 4. `config/filon.json` modifié en jeu est relu et limite le filon ;
@@ -333,18 +370,22 @@ scènes avec touches, souris et molette simulées. Chaque vérification est fait
 
 10. file d'attente : pendant un filon de fer, un clic sur un filon d'or ajoute ses 3 blocs à la file,
     un clic sur un coffre est refusé, tout sauf le coffre est cassé côté serveur ; avec
-    `/filon queue off`, le clic arrête le filon.
+    `/filon queue off`, le clic arrête le filon ;
+11. sécurité et confort : un minerai qui retient de la lave reste (la lave aussi), l'inventaire plein
+    arrête Filon avant le bloc suivant, un clic droit retire un bloc de la file, le gravier retombé
+    dans un tunnel est miné, `/filon size 5` donne un carré de 5 × 5, et avec `autotool` un carré de
+    terre et de pierre est creusé à la pelle et à la pioche tour à tour, la pelle revenant en main.
 
 Avec `-PwithScreens` (YetAnotherConfigLib) ou `-PwithCloth` (Cloth Config, comme dans Lunar), plus Mod
 Menu, une scène de plus ouvre l'écran de réglages par `/filon config` et depuis Mod Menu ; avec Cloth
 Config, elle enregistre aussi depuis l'écran et vérifie que les réglages affichés sont mis en service.
 
 **Contre Paper.** `scripts/paper.sh` télécharge Paper (somme de contrôle vérifiée), le lance, et joue
-un filon, un tunnel, une récolte et un second filon ajouté à la file contre lui. Le test pilote Paper par RCON et lui demande, bloc par
+un filon, un tunnel, une récolte et un second filon ajouté à la file, le choix automatique de l'outil et du gravier qui retombe dans un tunnel contre lui. Le test pilote Paper par RCON et lui demande, bloc par
 bloc, ce que contient chaque position (`execute if block …`). Paper vérifie de son côté la distance et
 le temps de cassage de chaque bloc ; il n'en a refusé aucun.
 
-**Couverture** : 87,4 % des lignes, 78,2 % des branches (tests unitaires et test en jeu avec l'écran de réglages, fusionnés : JaCoCo tourne aussi dans le jeu ; le job de CI sans l'écran affiche environ 79 % des lignes, puisque l'écran n'y est pas chargé).
+**Couverture** : 87,6 % des lignes, 78,0 % des branches (tests unitaires et test en jeu lancé avec chaque écran de réglages, YetAnotherConfigLib et Cloth Config, fusionnés : JaCoCo tourne aussi dans le jeu ; sans bibliothèque d'écran, le chiffre est plus bas, puisque ces classes n'y sont pas chargées).
 
 **Vitesse** (JMH, un seul fil, Intel Core Ultra 9 290HX) :
 

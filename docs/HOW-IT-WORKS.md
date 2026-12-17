@@ -59,6 +59,18 @@ flowchart LR
   the session's map of expected blocks, and vanilla never starts breaking it. The player points,
   Filon mines. Taking the click itself, not the button state, also catches a click too short to be
   seen held at the next tick. With `/filon queue off`, the same click stops the vein.
+- **The queue as plain data.** The positions to mine live in `MiningQueue`, which knows nothing of the
+  world: "is the block still there?", "in reach?", "to skip?" come in as predicates. Choosing the
+  nearest block, dropping broken ones and removing a right-clicked group are therefore unit-tested
+  on plain tables, including a randomised check that the block chosen is always the true minimum.
+- **Liquids, full inventory, falling blocks.** A block is skipped while lava or water touches it on a
+  side or from above (checked when planning and again right before breaking it, since liquids flow).
+  When the inventory has no free slot, the session stops instead of dropping the ores on the ground.
+  For geometric shapes, the dug positions are remembered: gravel or sand that falls back into one
+  goes back into the queue, and the session waits a moment for it before ending.
+- **Automatic tool (off by default).** Before each block, the hotbar tool that makes it drop and
+  breaks it fastest is selected; the original slot comes back at the end. It is a slot change, as a
+  player would do, but many servers forbid "auto-tool", hence off by default.
 - **Snapshots.** The session keeps the settings it started with; a change during a vein applies to
   the next one.
 
@@ -197,7 +209,9 @@ server**: what was really broken, what was replanted.
 8. tree mode keeps the stump and the leaves;
 9. harvest on a field larger than the reach: picked == replanted, the young crop stays, the hoe comes back;
 10. queue: a click on a gold vein during an iron vein queues it, a click on a chest is refused; with
-    `queue off`, the click stops the vein.
+    `queue off`, the click stops the vein;
+11. safety and comfort: lava held back, full inventory stops, right-click unqueues, gravel refill,
+    `size 5`, automatic tool with the original slot back.
 
 With `-PwithScreens` (YACL) or `-PwithCloth` (Cloth Config), plus Mod Menu, one more scene opens the
 settings screen both ways; with Cloth Config it also saves from the screen and checks the result. Without it, the same scene checks that `/filon config` says what is missing instead of failing.
@@ -205,10 +219,23 @@ settings screen both ways; with Cloth Config it also saves from the screen and c
 ### Against Paper
 
 `scripts/paper.sh 26.4` downloads Paper (checksum checked), starts it in offline mode, and plays
-four scenes (vein, tunnel, harvest, queue) against it. The test drives Paper over RCON, and asks it,
+five scenes (vein, tunnel, harvest, queue, automatic tool and gravel) against it. The test drives Paper over RCON, and asks it,
 block by block, whether each position holds what it should (`execute if block …`). Paper checks
 the distance and the break time of every block on its side; zero refusals means Filon behaves like
 a player.
+
+### Mutation testing
+
+Coverage says which lines run, not whether a test would notice a bug there. `./gradlew pitest` runs
+PIT on the pure logic: it changes the code one small mutation at a time (a boundary, an operator, a
+return value…) and runs the tests against each mutant. **221 of 231 mutants are killed (test
+strength 97 %)**; the survivors are equivalent mutants (sort order of the outline's edges, a hash
+table's initial size, an early return that already returns an empty list) or unreached lines.
+
+Two practical notes. PIT ships its own copy of ASM, older than what Fabric's mixins need for Java 25,
+so it cannot run inside `fabric-loader-junit`: it runs without Fabric Loader, on the classes and tests
+that need no game registry. And like JMH, it is launched by a plain `JavaExec` task from Maven
+Central jars, without a Gradle plugin, so no CI job depends on the Gradle Plugin Portal.
 
 ### Coverage and speed
 

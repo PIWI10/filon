@@ -44,6 +44,17 @@ public final class FilonConfig {
 	public Mode mode = Mode.HOLD;
 	/** Ce que mine un coup : le filon, un tunnel, un escalier, un arbre… (molette, touche Filon tenue). */
 	public MiningShape shape = MiningShape.VEIN;
+	/** Côté du tunnel et du carré : 1, 3, 5, 7 ou 9. */
+	public int size = 3;
+	/** Ne jamais casser un bloc qui retient de la lave ou de l'eau (sur ses côtés ou au-dessus). */
+	public boolean protectFluids = true;
+	/** S'arrêter quand l'inventaire n'a plus de case libre (sinon les blocs tombent par terre). */
+	public boolean stopWhenFull = true;
+	/**
+	 * Prendre tout seul dans la barre d'outils l'outil qui casse le mieux chaque bloc. Désactivé par
+	 * défaut : beaucoup de serveurs considèrent l'« auto-tool » comme de la triche.
+	 */
+	public boolean autoTool = false;
 	/** Pendant un filon, un clic gauche sur un bloc l'ajoute à la file (sinon : il arrête le filon). */
 	public boolean queueOnClick = true;
 	/** Récolte (clic droit sur une plante mûre) : replanter avec les graines de l'inventaire. */
@@ -87,6 +98,10 @@ public final class FilonConfig {
 		}
 		if (shape == null) {
 			shape = MiningShape.VEIN;
+		}
+		size = Math.clamp(size, 1, 9);
+		if (size % 2 == 0) {
+			size++;
 		}
 		Integer rgb = parseColor(color);
 		color = rgb == null ? DEFAULT_COLOR : formatColor(rgb);
