@@ -11,7 +11,9 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import fr.piwi.filon.screen.SettingsScreens;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -43,6 +45,7 @@ public final class FilonClient implements ClientModInitializer {
 	private static BlockFilter filter;
 	private static FilonConfig filterConfig;
 	private static KeyMapping veinKey;
+	private static KeyMapping settingsKey;
 
 	/** Mode bascule : le minage en filon est-il activé ? */
 	private static boolean toggled;
@@ -129,6 +132,8 @@ public final class FilonClient implements ClientModInitializer {
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("filon", "main"));
 		// Même touche par défaut que FTB Ultimine : ` en QWERTY, ² en AZERTY.
 		veinKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.filon.vein", InputConstants.KEY_GRAVE, category));
+		// Ouvre l'écran de réglages : pratique dans Lunar, qui cache Mod Menu. Pas de touche par défaut.
+		settingsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.filon.settings", InputConstants.UNKNOWN.getValue(), category));
 
 		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> {
 			if (!SESSION.isActive() && armed()) {
@@ -178,6 +183,16 @@ public final class FilonClient implements ClientModInitializer {
 			say(player, Component.translatable(toggled ? "filon.toggle.on" : "filon.toggle.off"));
 		}
 
+		while (settingsKey.consumeClick()) {
+			if (player != null && !Compat.screenOpen(mc)) {
+				Screen screen = SettingsScreens.create(null);
+				if (screen != null) {
+					Compat.openScreen(mc, screen);
+				} else {
+					player.sendSystemMessage(Component.translatable("filon.cmd.noscreen"));
+				}
+			}
+		}
 		preview(mc, player, config);
 		highlight(config);
 	}

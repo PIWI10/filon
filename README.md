@@ -59,7 +59,8 @@ every block of it (that is tested, see [Tests](#tests)).
   the seeds in your hotbar.
 - **Outline**: the vein you aim at is outlined in the world before you break it, then the blocks
   left while it is being mined. Hidden blocks stay hidden.
-- **Settings**: `/filon` in game, a settings screen (with Mod Menu and YetAnotherConfigLib), or
+- **Settings**: `/filon` in game, a settings screen (YetAnotherConfigLib or Cloth Config, from Mod Menu,
+  `/filon config` or a key of your choice), or
   `config/filon.json`, reloaded as soon as you save it.
 - English, French, German and Spanish.
 
@@ -79,8 +80,9 @@ every block of it (that is tested, see [Tests](#tests)).
 2. Put [Fabric API](https://modrinth.com/mod/fabric-api) for that version in your `mods` folder.
 3. Download the Filon jar for your version from the
    [latest release](https://github.com/PIWI10/filon/releases/latest) and put it in `mods` too.
-4. Optional, for the settings screen: [Mod Menu](https://modrinth.com/mod/modmenu) and
-   [YetAnotherConfigLib](https://modrinth.com/mod/yacl). Everything also works without them.
+4. Optional, for the settings screen: [YetAnotherConfigLib](https://modrinth.com/mod/yacl) or
+   [Cloth Config](https://modrinth.com/mod/cloth-config) (Lunar Client already has Cloth Config), and
+   [Mod Menu](https://modrinth.com/mod/modmenu) for its button. Everything also works without them.
 
 | Minecraft | Jar to download |
 |---|---|
@@ -155,7 +157,7 @@ and nothing is sent to it.
 |---|---|
 | `/filon` | Show the current settings |
 | `/filon help` | List the commands |
-| `/filon config` | Open the settings screen (needs YetAnotherConfigLib) |
+| `/filon config` | Open the settings screen (needs YetAnotherConfigLib or Cloth Config). A key can do it too: Options → Controls → Key Binds → Filon → Open the settings |
 | `/filon shape <shape>` | `vein`, `tunnel`, `corridor`, `stairs_down`, `stairs_up`, `square`, `tree` |
 | `/filon max <1-1024>` | Biggest vein or shape, first block included (default 64) |
 | `/filon mode hold\|toggle` | Hold the key, or press once to turn on and once to turn off |
@@ -247,7 +249,7 @@ converted to the new names.
 
 - **Client only.** The server only sees ordinary mining packets; the in-game tests check it against a
   vanilla dedicated server without the mod and against Paper.
-- The only required dependency is Fabric API. Mod Menu and YetAnotherConfigLib are optional.
+- The only required dependency is Fabric API. Mod Menu, YetAnotherConfigLib and Cloth Config are optional.
 - Not limited to ores: a vein is "the same block, touching" (logs, gravel…). Ores named
   `x_ore` / `deepslate_x_ore` are grouped like the vanilla ones, modded ones included.
 - A new Minecraft version is one file in `versions/` and, when the game's code changed, one small
@@ -297,7 +299,7 @@ src/main/java/fr/piwi/filon/
   FilonCommands.java     /filon
   FilonConfig.java       the settings · ConfigStore.java: the file, hot reload
   mixin/                 startAttack and continueAttack (queue, mining), the mouse wheel
-  screen/                the optional settings screen (YACL) and its Mod Menu entry
+  screen/                the optional settings screen (YACL or Cloth Config) and its Mod Menu entry
 src/compat/mc<version>/  what changes from one Minecraft version to the next
 src/test/                unit and randomised tests · src/jmh/: benchmarks
 src/gametest/            the in-game tests (dedicated server, Paper)
@@ -321,7 +323,8 @@ The jars are written to `build/libs/filon-<version>+mc<minecraft>.jar`.
 ```sh
 ./gradlew test                                  # unit and randomised tests
 ./gradlew runClientGameTest -Pmc=26.4           # in-game test against a dedicated server
-./gradlew runClientGameTest -Pmc=26.4 -PwithScreens   # … with the settings screen
+./gradlew runClientGameTest -Pmc=26.4 -PwithScreens   # … with the settings screen (YACL)
+./gradlew runClientGameTest -Pmc=26.4 -PwithCloth     # … with the settings screen (Cloth Config)
 scripts/ingame.sh 26.1.2 26.4                   # the same in a headless sway, no window on your desktop
 scripts/paper.sh 26.4                           # the in-game test against a real Paper server
 ./gradlew test runClientGameTest jacocoAllReport   # coverage of both, merged
@@ -356,8 +359,9 @@ plays these scenes with simulated keys, mouse and wheel. Every check is made **o
     refused, everything but the chest is broken on the server; with `/filon queue off`, the click
     stops the vein.
 
-With `-PwithScreens` (Mod Menu and YetAnotherConfigLib loaded), one more scene opens the settings
-screen with `/filon config` and from Mod Menu.
+With `-PwithScreens` (YetAnotherConfigLib) or `-PwithCloth` (Cloth Config, as in Lunar), with Mod Menu,
+one more scene opens the settings screen with `/filon config` and from Mod Menu; with Cloth Config,
+it also saves from the screen and checks that the settings shown are the ones put in use.
 
 **Against Paper.** `scripts/paper.sh` downloads Paper (checksum checked), starts it, and plays a
 vein, a tunnel, a harvest and a queued second vein against it. The test drives Paper over RCON and asks it, block by

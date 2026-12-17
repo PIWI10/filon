@@ -9,7 +9,7 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import fr.piwi.filon.compat.Compat;
-import fr.piwi.filon.screen.FilonConfigScreen;
+import fr.piwi.filon.screen.SettingsScreens;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.loader.api.FabricLoader;
@@ -165,14 +165,14 @@ final class FilonCommands {
 		return set(source, "color", value, config -> config.color = value);
 	}
 
-	/** L'écran de réglages, si YetAnotherConfigLib est installé (ouvert après la fermeture du tchat). */
+	/** L'écran de réglages, si YACL ou Cloth Config est installé (ouvert après la fermeture du tchat). */
 	private static int openScreen(FabricClientCommandSource source) {
-		if (!FabricLoader.getInstance().isModLoaded(FilonConfigScreen.YACL_ID)) {
+		if (!SettingsScreens.available()) {
 			source.sendError(Component.translatable("filon.cmd.noscreen"));
 			return 0;
 		}
 		Minecraft mc = source.getClient();
-		mc.schedule(() -> Compat.openScreen(mc, FilonConfigScreen.create(null)));
+		mc.schedule(() -> Compat.openScreen(mc, SettingsScreens.create(null)));
 		return Command.SINGLE_SUCCESS;
 	}
 

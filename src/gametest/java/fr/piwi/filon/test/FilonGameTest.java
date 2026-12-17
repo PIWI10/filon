@@ -4,7 +4,7 @@ import fr.piwi.filon.FilonClient;
 import fr.piwi.filon.FilonConfig;
 import fr.piwi.filon.MiningShape;
 import fr.piwi.filon.compat.Compat;
-import fr.piwi.filon.screen.FilonConfigScreen;
+import fr.piwi.filon.screen.SettingsScreens;
 import fr.piwi.filon.screen.FilonModMenu;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -400,23 +400,35 @@ public class FilonGameTest implements FabricClientGameTest {
 	// ------------------------------------------------------------------ scène 10 : écran de réglages
 
 	/**
-	 * Seulement avec -PwithScreens (YACL et Mod Menu chargés) : /filon config et le bouton de Mod Menu
-	 * ouvrent l'écran, qui reflète les réglages en service. Sans eux, la commande le dit au lieu de planter.
+	 * Avec -PwithScreens (YACL) ou -PwithCloth (Cloth Config, comme dans Lunar), et Mod Menu : /filon config
+	 * et le bouton de Mod Menu ouvrent l'écran de la bibliothèque présente. Sans aucune des deux, la
+	 * commande le dit au lieu de planter.
 	 */
 	private void settingsScreen() {
-		if (!FabricLoader.getInstance().isModLoaded(FilonConfigScreen.YACL_ID)) {
+		boolean yacl = FabricLoader.getInstance().isModLoaded(SettingsScreens.YACL);
+		boolean cloth = FabricLoader.getInstance().isModLoaded(SettingsScreens.CLOTH);
+		if (!yacl && !cloth) {
 			command("filon config");
-			check(ctx.computeOnClient(mc -> Compat.screen(mc) == null), "/filon config sans YACL ne doit rien ouvrir");
-			FilonClient.LOGGER.info("[test] scène 10 sautée : YACL absent (lancer avec -PwithScreens), /filon config le signale sans planter");
+			check(ctx.computeOnClient(mc -> Compat.screen(mc) == null), "/filon config sans bibliothèque d'écran ne doit rien ouvrir");
+			FilonClient.LOGGER.info("[test] scène 10 sautée : ni YACL ni Cloth Config (lancer avec -PwithScreens ou -PwithCloth), /filon config le signale sans planter");
 			return;
 		}
+		String expected = yacl ? "YACLScreen" : "clothconfig";
 		command("filon shape stairs_down");
 		command("filon config");
 		ctx.waitTicks(5);
 		String opened = ctx.computeOnClient(mc -> Compat.screen(mc) == null ? "rien" : Compat.screen(mc).getClass().getName());
-		check(opened.contains("YACLScreen"), "/filon config devait ouvrir l'écran YACL, ouvert : " + opened);
+		check(opened.contains(expected), "/filon config devait ouvrir l'écran " + expected + ", ouvert : " + opened);
 		ctx.waitTicks(10);
-		galleryShot("ecran-reglages");
+		galleryShot(yacl ? "ecran-reglages" : "ecran-reglages-cloth");
+		if (!yacl) {
+			// Enregistrer depuis l'écran remet en service ce qu'il affiche, même si la forme a changé entre-temps.
+			command("filon shape vein");
+			ctx.runOnClient(mc -> ((me.shedaniel.clothconfig2.gui.AbstractConfigScreen) Compat.screen(mc)).saveAll(false));
+			ctx.waitTicks(2);
+			check(ctx.computeOnClient(mc -> FilonClient.config().shape) == MiningShape.STAIRS_DOWN,
+					"« Enregistrer » dans l'écran Cloth Config n'a pas mis les réglages en service");
+		}
 		ctx.runOnClient(mc -> Compat.openScreen(mc, null));
 		ctx.waitTicks(2);
 		if (FabricLoader.getInstance().isModLoaded("modmenu")) {
@@ -424,9 +436,9 @@ public class FilonGameTest implements FabricClientGameTest {
 				var screen = new FilonModMenu().getModConfigScreenFactory().create(null);
 				return screen == null ? "rien" : screen.getClass().getName();
 			});
-			check(fromModMenu.contains("YACLScreen"), "le bouton de Mod Menu devait donner l'écran YACL : " + fromModMenu);
+			check(fromModMenu.contains(expected), "le bouton de Mod Menu devait donner l'écran " + expected + " : " + fromModMenu);
 		}
-		FilonClient.LOGGER.info("[test] OK scène 10 : écran de réglages ouvert par /filon config et par Mod Menu");
+		FilonClient.LOGGER.info("[test] OK scène 10 : écran de réglages ({}) ouvert par /filon config et par Mod Menu", yacl ? "YACL" : "Cloth Config");
 	}
 
 	// ------------------------------------------------------------------ scène 6 : le contour se voit

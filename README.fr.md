@@ -32,7 +32,8 @@ serveur Paper accepte chacun de ses blocs (c'est testé, voir [Tests](#tests)).
   replanté avec les graines de ta barre d'outils.
 - **Contour** : le filon visé est entouré dans le monde avant de le casser, puis les blocs qui
   restent pendant le minage. Un bloc caché reste caché.
-- **Réglages** : `/filon` en jeu, un écran de réglages (avec Mod Menu et YetAnotherConfigLib), ou
+- **Réglages** : `/filon` en jeu, un écran de réglages (YetAnotherConfigLib ou Cloth Config, depuis Mod
+  Menu, `/filon config` ou une touche au choix), ou
   `config/filon.json`, relu dès que tu l'enregistres.
 - En français, anglais, allemand et espagnol.
 
@@ -52,8 +53,9 @@ serveur Paper accepte chacun de ses blocs (c'est testé, voir [Tests](#tests)).
 2. Mets [Fabric API](https://modrinth.com/mod/fabric-api) pour cette version dans ton dossier `mods`.
 3. Télécharge le jar de Filon pour ta version depuis la
    [dernière release](https://github.com/PIWI10/filon/releases/latest) et mets-le aussi dans `mods`.
-4. Facultatif, pour l'écran de réglages : [Mod Menu](https://modrinth.com/mod/modmenu) et
-   [YetAnotherConfigLib](https://modrinth.com/mod/yacl). Tout marche aussi sans eux.
+4. Facultatif, pour l'écran de réglages : [YetAnotherConfigLib](https://modrinth.com/mod/yacl) ou
+   [Cloth Config](https://modrinth.com/mod/cloth-config) (Lunar Client a déjà Cloth Config), et
+   [Mod Menu](https://modrinth.com/mod/modmenu) pour son bouton. Tout marche aussi sans eux.
 
 | Minecraft | Jar à télécharger |
 |---|---|
@@ -130,7 +132,7 @@ quel serveur et rien ne lui est envoyé.
 |---|---|
 | `/filon` | Affiche les réglages |
 | `/filon help` | Liste les commandes |
-| `/filon config` | Ouvre l'écran de réglages (demande YetAnotherConfigLib) |
+| `/filon config` | Ouvre l'écran de réglages (demande YetAnotherConfigLib ou Cloth Config). Une touche peut le faire aussi : Options → Commandes → Touches → Filon → Ouvrir les réglages |
 | `/filon shape <forme>` | `vein`, `tunnel`, `corridor`, `stairs_down`, `stairs_up`, `square`, `tree` |
 | `/filon max <1-1024>` | Taille maximale d'un filon ou d'une forme, premier bloc compris (64 par défaut) |
 | `/filon mode hold\|toggle` | Tenir la touche, ou un appui pour activer et un pour désactiver |
@@ -222,7 +224,7 @@ aux nouveaux noms.
 
 - **Côté client seulement.** Le serveur ne voit que des paquets de minage ordinaires ; les tests en jeu
   le vérifient contre un serveur dédié vanilla sans le mod et contre Paper.
-- La seule dépendance obligatoire est Fabric API. Mod Menu et YetAnotherConfigLib sont facultatifs.
+- La seule dépendance obligatoire est Fabric API. Mod Menu, YetAnotherConfigLib et Cloth Config sont facultatifs.
 - Pas que les minerais : un filon, c'est « le même bloc, qui se touche » (bûches, gravier…). Les
   minerais nommés `x_ore` / `deepslate_x_ore` sont regroupés comme ceux du jeu, ceux des mods compris.
 - Une nouvelle version de Minecraft, c'est un fichier dans `versions/` et, quand le code du jeu a
@@ -272,7 +274,7 @@ src/main/java/fr/piwi/filon/
   FilonCommands.java     /filon
   FilonConfig.java       les réglages · ConfigStore.java : le fichier, le rechargement à chaud
   mixin/                 startAttack et continueAttack (file, minage), la molette
-  screen/                l'écran de réglages facultatif (YACL) et son entrée Mod Menu
+  screen/                l'écran de réglages facultatif (YACL ou Cloth Config) et son entrée Mod Menu
 src/compat/mc<version>/  ce qui change d'une version de Minecraft à l'autre
 src/test/                tests unitaires et aléatoires · src/jmh/ : mesures de vitesse
 src/gametest/            les tests en jeu (serveur dédié, Paper)
@@ -296,7 +298,8 @@ Les jars sont écrits dans `build/libs/filon-<version>+mc<minecraft>.jar`.
 ```sh
 ./gradlew test                                  # tests unitaires et aléatoires
 ./gradlew runClientGameTest -Pmc=26.4           # test en jeu contre un serveur dédié
-./gradlew runClientGameTest -Pmc=26.4 -PwithScreens   # … avec l'écran de réglages
+./gradlew runClientGameTest -Pmc=26.4 -PwithScreens   # … avec l'écran de réglages (YACL)
+./gradlew runClientGameTest -Pmc=26.4 -PwithCloth     # … avec l'écran de réglages (Cloth Config)
 scripts/ingame.sh 26.1.2 26.4                   # pareil dans un sway sans écran, aucune fenêtre sur ton bureau
 scripts/paper.sh 26.4                           # le test en jeu contre un vrai serveur Paper
 ./gradlew test runClientGameTest jacocoAllReport   # couverture des deux, fusionnée
@@ -332,8 +335,9 @@ scènes avec touches, souris et molette simulées. Chaque vérification est fait
     un clic sur un coffre est refusé, tout sauf le coffre est cassé côté serveur ; avec
     `/filon queue off`, le clic arrête le filon.
 
-Avec `-PwithScreens` (Mod Menu et YetAnotherConfigLib chargés), une scène de plus ouvre l'écran de
-réglages par `/filon config` et depuis Mod Menu.
+Avec `-PwithScreens` (YetAnotherConfigLib) ou `-PwithCloth` (Cloth Config, comme dans Lunar), plus Mod
+Menu, une scène de plus ouvre l'écran de réglages par `/filon config` et depuis Mod Menu ; avec Cloth
+Config, elle enregistre aussi depuis l'écran et vérifie que les réglages affichés sont mis en service.
 
 **Contre Paper.** `scripts/paper.sh` télécharge Paper (somme de contrôle vérifiée), le lance, et joue
 un filon, un tunnel, une récolte et un second filon ajouté à la file contre lui. Le test pilote Paper par RCON et lui demande, bloc par

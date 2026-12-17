@@ -27,16 +27,14 @@ import java.util.function.Supplier;
 
 /**
  * L'écran de réglages, construit avec YetAnotherConfigLib. Facultatif : cette classe n'est chargée que
- * si YACL est installé (voir {@link FilonModMenu} et /filon config). Il modifie une copie des réglages
+ * si YACL est installé (voir {@link SettingsScreens}). Il modifie une copie des réglages
  * et la met en service d'un coup à l'enregistrement, comme les commandes et le fichier.
  */
-public final class FilonConfigScreen {
-	public static final String YACL_ID = "yet_another_config_lib_v3";
-
+final class FilonConfigScreen {
 	private FilonConfigScreen() {
 	}
 
-	public static Screen create(Screen parent) {
+	static Screen create(Screen parent) {
 		FilonConfig defaults = new FilonConfig();
 		FilonConfig draft = FilonClient.config().copy();
 		return YetAnotherConfigLib.createBuilder()

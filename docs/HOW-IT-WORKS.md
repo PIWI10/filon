@@ -135,7 +135,7 @@ The outline is recomputed only when the set of blocks changes.
 
 One jar per Minecraft version, from one code base:
 
-- `versions/<mc>.properties` gives the Fabric API version, and the optional YACL and Mod Menu
+- `versions/<mc>.properties` gives the Fabric API version, and the optional YACL, Cloth Config and Mod Menu
   versions, for each Minecraft version. `./gradlew build -Pmc=26.3` picks one.
 - The few calls that differ live in `src/compat/mc<version>/` (one small `Compat` class), chosen by
   the same file. Everything else is shared.
@@ -158,9 +158,11 @@ and moved into place, so it is never half written, and it is watched: saved by h
 again within a second; if it is not valid JSON, the previous settings stay and the player is told why.
 Files from older versions (French keys of 1.0) are still read.
 
-The settings screen is built with YetAnotherConfigLib and reached from Mod Menu or `/filon config`.
-Both are optional (`suggests` in `fabric.mod.json`, `compileOnly` in the build): without them, the
-classes that use them are never loaded and everything stays reachable with `/filon`.
+The settings screen is built with whichever library is installed: YetAnotherConfigLib, or else Cloth
+Config (the one Lunar Client ships, and many modpacks). `SettingsScreens` picks one; it is reached
+from Mod Menu, `/filon config`, or an optional key (Lunar hides Mod Menu). All three are optional
+(`suggests` in `fabric.mod.json`, `compileOnly` in the build): the classes that use a library are
+only loaded when it is there, and without any of them everything stays reachable with `/filon`.
 
 ## How it is tested
 
@@ -197,8 +199,8 @@ server**: what was really broken, what was replanted.
 10. queue: a click on a gold vein during an iron vein queues it, a click on a chest is refused; with
     `queue off`, the click stops the vein.
 
-With `-PwithScreens`, YACL and Mod Menu are loaded and one more scene opens the settings screen both
-ways. Without it, the same scene checks that `/filon config` says what is missing instead of failing.
+With `-PwithScreens` (YACL) or `-PwithCloth` (Cloth Config), plus Mod Menu, one more scene opens the
+settings screen both ways; with Cloth Config it also saves from the screen and checks the result. Without it, the same scene checks that `/filon config` says what is missing instead of failing.
 
 ### Against Paper
 

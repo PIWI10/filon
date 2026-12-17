@@ -37,6 +37,10 @@ repositories {
 		filter { includeGroup 'com.terraformersmc' }
 	}
 	exclusiveContent {
+		forRepository { maven { url = 'https://maven.shedaniel.me/' } }
+		filter { includeGroup 'me.shedaniel.cloth'; includeGroup 'me.shedaniel' }
+	}
+	exclusiveContent {
 		forRepository { maven { url = 'https://maven.quiltmc.org/repository/release' } }
 		filter { includeGroup 'org.quiltmc.parsers' }
 	}
@@ -50,7 +54,17 @@ dependencies {
 	// Facultatifs : le jar de Filon ne les embarque pas et ne les exige pas (« suggests »).
 	compileOnly("dev.isxander:yet-another-config-lib:${target.getProperty('yacl_version')}") { transitive = false }
 	compileOnly("com.terraformersmc:modmenu:${target.getProperty('modmenu_version')}") { transitive = false }
+	compileOnly("me.shedaniel.cloth:cloth-config-fabric:${target.getProperty('cloth_version')}") { transitive = false }
+	compileOnly("me.shedaniel.cloth:basic-math:0.6.1") { transitive = false }
 	// ./gradlew runClientGameTest -PwithScreens : le test en jeu les charge et ouvre l'écran de réglages.
+	// ./gradlew runClientGameTest -PwithCloth : l'écran passe par Cloth Config (celui de Lunar).
+	if (project.hasProperty('withCloth')) {
+		runtimeOnly("me.shedaniel.cloth:cloth-config-fabric:${target.getProperty('cloth_version')}") {
+			exclude group: 'net.fabricmc.fabric-api'
+			exclude group: 'net.fabricmc'
+		}
+		runtimeOnly("com.terraformersmc:modmenu:${target.getProperty('modmenu_version')}") { transitive = false }
+	}
 	if (project.hasProperty('withScreens')) {
 		runtimeOnly "dev.isxander:yet-another-config-lib:${target.getProperty('yacl_version')}"
 		runtimeOnly "com.terraformersmc:modmenu:${target.getProperty('modmenu_version')}"

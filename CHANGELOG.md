@@ -4,7 +4,8 @@
 
 - **Queue**: during a vein, a left click on another block adds it to the queue (with its vein, or its tunnel…) instead of stopping Filon; it is outlined at once and mined after, nearest first. The server only lets a player break one block at a time, so this is how you keep "mining" while Filon works: you point, Filon mines. Blocks that hold something are never queued. `/filon queue on|off` (`queueOnClick`), also in the settings screen.
 - The Filon key stops the vein. With `/filon queue off`, a left click stops it too, as before, now even when the click is too short to be seen held (it used to start breaking the clicked block without stopping the vein).
-- Tests: in-game scene (gold vein queued during an iron vein, chest refused, old behaviour with the queue off) and the same queue against Paper.
+- **Settings screen with Cloth Config** too (the library Lunar Client ships): `/filon config`, Mod Menu, or a new **key** (unbound by default: Options → Controls → Filon → Open the settings, useful in Lunar, which hides Mod Menu). YetAnotherConfigLib is still used when present.
+- Tests: in-game scene (gold vein queued during an iron vein, chest refused, old behaviour with the queue off) and the same queue against Paper; settings scene with Cloth Config, saved from the screen.
 
 ## 1.2.0
 
